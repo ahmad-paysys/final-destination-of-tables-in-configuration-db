@@ -37,6 +37,44 @@ The movements are grouped into three operations:
 2. **Move to Enrichment DB** — `job_history`
 3. **Drop entirely** — `trs_masking`, `trs_simulation`, `tcs_destination`, `tcs_destination_type`, `tcs_destination_type_fields`
 
+```mermaid
+graph LR
+    subgraph tables["Tables Leaving configuration DB"]
+        direction TB
+        t8[trs_nodes]
+        t9[trs_rule_flow]
+        t10[trs_rules]
+        t11[simulation_logs]
+        t12[job_history]
+        t13[tcs_destination_type_fields]
+        t14[tcs_destination_type]
+        t15[tcs_destination]
+        t17[trs_masking]
+        t18[trs_simulation]
+    end
+
+    subgraph dest["Destination"]
+        direction TB
+        dev[("Dev Tools DB\n— new database")]
+        enr[("Enrichment DB\n— existing")]
+        drp["Drop\n— remove entirely"]
+    end
+
+    t8 & t9 & t10 & t11 --> dev
+    t12 --> enr
+    t13 & t14 & t15 & t17 & t18 --> drp
+
+    classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e,rx:6
+    classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00,rx:6
+    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14,rx:6
+    classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748,rx:4
+
+    class dev devt
+    class enr enrichm
+    class drp drop
+    class t8,t9,t10,t11,t12,t13,t14,t15,t17,t18 src
+```
+
 [↑ Table of Contents](#table-of-contents)
 
 ---

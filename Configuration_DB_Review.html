@@ -308,7 +308,45 @@
 
   /* Smooth scroll for in-page anchors */
   html { scroll-behavior: smooth; scroll-padding-top: 70px; }
+
+  /* Mermaid diagram container */
+  .diagram-wrap {
+    margin: 1.4rem 0 0.6rem;
+    border: 1px solid var(--details-border);
+    border-radius: 8px;
+    background: var(--details-bg);
+    padding: 1.2rem 1rem;
+    overflow-x: auto;
+    text-align: center;
+  }
+  .diagram-wrap .mermaid { display: inline-block; max-width: 100%; }
 </style>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  function getMermaidTheme() {
+    const t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return 'dark';
+    if (t === 'solar') return 'base';
+    return 'base';
+  }
+  function initMermaid() {
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: getMermaidTheme(),
+      themeVariables: (function() {
+        const t = document.documentElement.getAttribute('data-theme');
+        if (t === 'dark') return {};
+        if (t === 'solar') return { primaryColor: '#eee8d5', primaryTextColor: '#586e75', primaryBorderColor: '#93a1a1', lineColor: '#586e75', background: '#fdf6e3', mainBkg: '#fdf6e3', nodeBorder: '#93a1a1', clusterBkg: '#f5efdc', titleColor: '#073642', edgeLabelBackground: '#fdf6e3' };
+        return { primaryColor: '#f3f5f8', primaryTextColor: '#24292e', primaryBorderColor: '#8a95a3', lineColor: '#6b7a8d', background: '#ffffff', mainBkg: '#f3f5f8', nodeBorder: '#8a95a3', clusterBkg: '#fafbfc', titleColor: '#0d1b3e', edgeLabelBackground: '#ffffff' };
+      })(),
+      flowchart: { curve: 'basis', htmlLabels: true, rankSpacing: 60, nodeSpacing: 30 }
+    });
+    document.querySelectorAll('.mermaid').forEach(el => { el.removeAttribute('data-processed'); });
+    mermaid.run({ nodes: document.querySelectorAll('.mermaid') });
+  }
+  document.addEventListener('DOMContentLoaded', initMermaid);
+  window.__reinitMermaid = initMermaid;
+</script>
 </head>
 <body>
 
@@ -353,6 +391,58 @@
 </ol>
 
 <p>The tables in this database were grown organically and the operational/business boundaries have blurred. This report documents the purpose, usage, and current state of every table to support the boundary-clarification exercise.</p>
+
+<div class="diagram-wrap">
+<div class="mermaid">
+graph LR
+    subgraph SRC["configuration DB — current state"]
+        direction TB
+        t1[rule]
+        t2[typology]
+        t3[network_map]
+        t4[tcs_config]
+        t5[tcs_pull_jobs]
+        t6[tcs_push_jobs]
+        t7[tcs_cron_jobs]
+        t8[trs_nodes]
+        t9[trs_rule_flow]
+        t10[trs_rules]
+        t11[simulation_logs]
+        t12[job_history]
+        t13[tcs_destination_type_fields]
+        t14[tcs_destination_type]
+        t15[tcs_destination]
+        t16[tazama_data_model_json]
+        t17[trs_masking]
+        t18[trs_simulation]
+    end
+
+    subgraph DEST["Recommended destinations"]
+        direction TB
+        cfg[("Configuration DB\n— stay")]
+        dev[("Dev Tools DB\n— move")]
+        enr[("Enrichment DB\n— move")]
+        drp["Drop\n— remove"]
+    end
+
+    t1 & t2 & t3 & t4 & t5 & t6 & t7 & t16 --> cfg
+    t8 & t9 & t10 & t11 --> dev
+    t12 --> enr
+    t13 & t14 & t15 & t17 & t18 --> drp
+
+    classDef keep    fill:#d4edda,stroke:#3a7d52,color:#1a3d28
+    classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e
+    classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00
+    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14
+    classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748
+
+    class cfg keep
+    class dev devt
+    class enr enrichm
+    class drp drop
+    class t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13,t14,t15,t16,t17,t18 src
+</div>
+</div>
 
 <hr>
 
@@ -1213,6 +1303,7 @@ Part of the old simulation structure. The name <code>trs_simulation</code> appea
       btn.classList.toggle('active', btn.dataset.theme === theme);
     });
     try { localStorage.setItem(THEME_KEY, theme); } catch(e) {}
+    if (window.__reinitMermaid) setTimeout(window.__reinitMermaid, 50);
   }
 
   const saved = (function() { try { return localStorage.getItem(THEME_KEY); } catch(e) { return null; } })();

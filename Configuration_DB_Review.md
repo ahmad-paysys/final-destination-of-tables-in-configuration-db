@@ -17,6 +17,56 @@ The `configuration` database currently hosts tables that serve four distinct ope
 
 The tables in this database were grown organically and the operational/business boundaries have blurred. This report documents the purpose, usage, and current state of every table to support the boundary-clarification exercise.
 
+```mermaid
+graph LR
+    subgraph tables["All Tables in configuration DB"]
+        direction TB
+        t1[rule]
+        t2[typology]
+        t3[network_map]
+        t4[tcs_config]
+        t5[tcs_pull_jobs]
+        t6[tcs_push_jobs]
+        t7[tcs_cron_jobs]
+        t8[trs_nodes]
+        t9[trs_rule_flow]
+        t10[trs_rules]
+        t11[simulation_logs]
+        t12[job_history]
+        t13[tcs_destination_type_fields]
+        t14[tcs_destination_type]
+        t15[tcs_destination]
+        t16[tazama_data_model_json]
+        t17[trs_masking]
+        t18[trs_simulation]
+    end
+
+    subgraph dest["Recommended Destinations"]
+        direction TB
+        cfg[("Configuration DB\n— keep as-is")]
+        dev[("Dev Tools DB\n— new database")]
+        enr[("Enrichment DB\n— existing")]
+        drp["Drop\n— remove entirely"]
+    end
+
+    t1 & t2 & t3 & t4 & t5 & t6 & t7 & t16 --> cfg
+    t8 & t9 & t10 & t11 --> dev
+    t12 --> enr
+    t13 & t14 & t15 & t17 & t18 --> drp
+
+    classDef keep    fill:#d4edda,stroke:#3a7d52,color:#1a3d28,rx:6
+    classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e,rx:6
+    classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00,rx:6
+    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14,rx:6
+    classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748,rx:4
+
+    class cfg keep
+    class dev devt
+    class enr enrichm
+    class drp drop
+    class t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13,t14,t15,t16,t17,t18 src
+```
+
 ---
 
 ## Table of Contents

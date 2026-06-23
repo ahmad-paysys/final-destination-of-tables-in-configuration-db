@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configuration Database Review</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #24292e;
+      background: #f6f8fa;
+      padding: 32px 16px 64px;
+    }
+
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+      padding: 48px 56px;
+    }
+
+    h1 {
+      color: #0d1b2a;
+      font-size: 2rem;
+      font-weight: 700;
+      margin-bottom: 24px;
+      line-height: 1.25;
+    }
+
+    h2 {
+      color: #1a3a5c;
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 40px;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #c8d8ea;
+    }
+
+    h3 {
+      color: #2563a8;
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-top: 32px;
+      margin-bottom: 10px;
+    }
+
+    p {
+      margin-bottom: 12px;
+    }
+
+    strong {
+      font-weight: 600;
+    }
+
+    ul, ol {
+      margin: 8px 0 14px 24px;
+    }
+
+    li {
+      margin-bottom: 4px;
+    }
+
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.875em;
+      background: #f0f2f5;
+      border: 1px solid #d8dde4;
+      border-radius: 4px;
+      padding: 1px 5px;
+    }
+
+    pre {
+      background: #f0f2f5;
+      border: 1px solid #d8dde4;
+      border-radius: 6px;
+      padding: 16px 20px;
+      overflow-x: auto;
+      margin: 12px 0 18px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.855em;
+      line-height: 1.55;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid #dde3ea;
+      margin: 28px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 22px;
+      font-size: 0.9em;
+    }
+
+    thead tr {
+      background: #0d1b2a;
+      color: #ffffff;
+    }
+
+    thead th {
+      padding: 10px 14px;
+      text-align: left;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #f2f5f8;
+    }
+
+    tbody tr:nth-child(odd) {
+      background: #ffffff;
+    }
+
+    tbody td {
+      padding: 8px 14px;
+      border-bottom: 1px solid #e4e8ed;
+      vertical-align: top;
+    }
+
+    /* Status badge pills */
+    .badge {
+      display: inline-block;
+      font-size: 0.8em;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+    .badge-green  { background: #d1fae5; color: #065f46; }
+    .badge-amber  { background: #fef3c7; color: #92400e; }
+    .badge-red    { background: #fee2e2; color: #991b1b; }
+    .badge-blue   { background: #dbeafe; color: #1e40af; }
+
+    .meta {
+      font-size: 0.9em;
+      color: #586069;
+      margin-bottom: 6px;
+    }
+
+    .section-anchor {
+      scroll-margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Configuration Database Review</h1>
+
+  <p class="meta"><strong>Date:</strong> 2026-06-23</p>
+  <p class="meta"><strong>Scope:</strong> <code>configuration</code> PostgreSQL database</p>
+  <p class="meta"><strong>Services Investigated:</strong> admin-service, rule-studio (backend + database), connection-studio (backend), frms-coe-lib</p>
+
+  <hr>
+
+  <h2>Executive Summary</h2>
+
+  <p>The <code>configuration</code> database currently hosts tables that serve three distinct operational domains:</p>
+
+  <ol>
+    <li><strong>Core configuration objects</strong> — rule engine artifacts consumed at runtime by the Tazama processing stack</li>
+    <li><strong>Developer tooling</strong> — rule authoring, flow design, and simulation state used only by Rule Studio</li>
+    <li><strong>Enrichment metadata</strong> — job execution history that belongs with enrichment infrastructure</li>
+  </ol>
+
+  <p>The tables in this database were grown organically and the operational/business boundaries have blurred. This report documents the purpose, usage, and current state of every table to support the boundary-clarification exercise.</p>
+
+  <hr>
+
+  <h2>Architecture Overview</h2>
+
+  <p>All database access is centralised through the <strong>admin-service</strong>. Neither rule-studio nor connection-studio backends hold direct database connections to the <code>configuration</code> database — they proxy all operations via HTTP to the admin-service. The <code>frms-coe-lib</code> provides the <code>configurationBuilder</code>, which is instantiated inside the admin-service, and exposes typed query methods that run directly against the PostgreSQL pool.</p>
+
+<pre>Rule Studio Backend  ──HTTP──▶  Admin Service  ──pg pool──▶  configuration DB
+Connection Studio Backend ──HTTP──▶  Admin Service  ──pg pool──▶  configuration DB
+frms-coe-lib configurationBuilder (loaded by admin-service process)</pre>
+
+  <hr>
+
+  <h2>Table-by-Table Analysis</h2>
+
+  <hr>
+
+  <h3 class="section-anchor">1. <code>rule</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores the runtime rule configurations consumed by the rule-processor service. Each row contains a JSONB <code>configuration</code> column holding the full rule config (parameters, bands, exit conditions, timeframes). This table is the live production artefact that the Tazama processing pipeline reads on every transaction.</p>
+
+  <p><strong>Schema (from frms-coe-lib configurationBuilder):</strong><br>
+  <code>ruleId</code>, <code>ruleCfg</code>, <code>tenantId</code>, <code>configuration</code> (JSONB)</p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — when a rule configuration is activated/deployed from the network map workflow</li>
+    <li>rule-studio run-simulation service — TRUNCATE + INSERT during simulation seeding (ephemeral environment only)</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>frms-coe-lib <code>getRuleConfig()</code> — called by the rule-processor service at transaction processing time</li>
+    <li>admin-service — exposes CRUD endpoints for the Rule Studio UI</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/configuration/rule</code></td><td>Create rule config</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/configuration/rule</code></td><td>List rule configs</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/configuration/rule</code></td><td>Update rule config</td></tr>
+      <tr><td>DELETE</td><td><code>/v1/admin/configuration/rule</code></td><td>Delete rule config</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/rule.config.repository.ts</code></li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (line 54 — SELECT query)</li>
+    <li><code>rule-studio/backend/src/services/simulation-studio/generation-engine/run-simulation.service.ts</code> (lines 301–306 — simulation seeding)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">2. <code>typology</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores typology configurations consumed by the typology-processor service. Each row holds a JSONB <code>configuration</code> column with the full typology config (rules, weights, expression, workflow). This is a live runtime artefact.</p>
+
+  <p><strong>Schema:</strong> <code>typologyId</code>, <code>typologyCfg</code>, <code>tenantId</code>, <code>configuration</code> (JSONB)</p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — during typology activation/deployment</li>
+    <li>rule-studio run-simulation service — TRUNCATE + INSERT during ephemeral simulation seeding</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>frms-coe-lib <code>getTypologyConfig()</code> — called by the typology-processor at transaction time</li>
+    <li>admin-service — CRUD endpoints for Rule Studio UI</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/configuration/typology</code></td><td>Create typology config</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/configuration/typology</code></td><td>List typology configs</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/configuration/typology</code></td><td>Update typology config</td></tr>
+      <tr><td>DELETE</td><td><code>/v1/admin/configuration/typology</code></td><td>Delete typology config</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/typology.config.repository.ts</code></li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (line 86 — SELECT query)</li>
+    <li><code>rule-studio/backend/src/services/simulation-studio/generation-engine/run-simulation.service.ts</code> (lines 301–306)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">3. <code>network_map</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores the active network map that defines how transaction types are routed to typologies and rules in the processing pipeline. The event-director reads this map on every incoming message. This is the central routing configuration artefact.</p>
+
+  <p><strong>Schema:</strong> <code>active</code> (boolean), <code>configuration</code> (JSONB containing messages → typologies → rules tree), <code>tenantId</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — activate/deactivate endpoints, wrapped in a database transaction</li>
+    <li>rule-studio run-simulation service — TRUNCATE + INSERT during ephemeral simulation seeding</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>frms-coe-lib <code>getNetworkMap()</code> — called by the event-director at runtime</li>
+    <li>admin-service — CRUD + activate/deactivate endpoints</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/configuration/network_map</code></td><td>Create network map</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/configuration/network_map</code></td><td>List network maps</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/configuration/network_map</code></td><td>Update network map</td></tr>
+      <tr><td>DELETE</td><td><code>/v1/admin/configuration/network_map</code></td><td>Delete network map</td></tr>
+      <tr><td>POST/PUT</td><td>(activate/deactivate sub-endpoints)</td><td>Toggle active flag atomically</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/network.map.repository.ts</code> (lines 25–142)</li>
+    <li><code>admin-service/src/services/database.logic.service.ts</code> (lines 54–77 — transaction wrapping)</li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (line 110 — SELECT query)</li>
+    <li><code>rule-studio/backend/src/services/simulation-studio/generation-engine/run-simulation.service.ts</code> (lines 301–306)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">4. <code>tcs_config</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  The Transaction Configuration Schema (TCS) config table. Stores the schema definitions, endpoint mappings, DEMS function configurations, and content-type metadata for each transaction type version. This is the core configuration artefact for the DEMS (Data Enrichment Mapping Service) — it defines how incoming transaction messages are mapped and enriched.</p>
+
+  <p><strong>Schema:</strong> <code>id</code>, <code>msg_fam</code>, <code>transaction_type</code>, <code>endpoint_path</code>, <code>version</code>, <code>content_type</code>, <code>schema</code> (JSONB), <code>mapping</code> (JSONB), <code>functions</code> (JSONB), <code>tenant_id</code>, <code>status</code>, <code>publishing_status</code>, <code>comments</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — full CRUD + workflow status transitions</li>
+    <li>connection-studio backend — proxies all writes through admin-service</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service — read by <code>tcs-config.logic.service.ts</code> for DEMS configuration</li>
+    <li>frms-coe-lib — indirectly via push/pull job lookups that join against this config</li>
+    <li>connection-studio backend — proxies reads through admin-service</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/config/write</code></td><td>Create TCS config</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/config/:id</code></td><td>Fetch config by ID</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/config/:offset/:limit</code></td><td>List configs with pagination</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/config/:id/write</code></td><td>Update config</td></tr>
+      <tr><td>PATCH</td><td><code>/v1/admin/tcs/config/:id/publishing-status</code></td><td>Update publishing status</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/config/status/:id</code></td><td>Update lifecycle status</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/config/related-transactions</code></td><td>Get related transaction types</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/config/transaction-types</code></td><td>Get transaction types</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/config/payload/:transactionType/:version</code></td><td>Get payload schema</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/config/:id/mapping</code></td><td>Add mapping</td></tr>
+      <tr><td>DELETE</td><td><code>/v1/admin/tcs/config/:id/mapping/:index</code></td><td>Remove mapping</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/config/:id/function</code></td><td>Add function</td></tr>
+      <tr><td>DELETE</td><td><code>/v1/admin/tcs/config/:id/function/:index</code></td><td>Remove function</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Endpoints (connection-studio backend — proxied):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/config</code></td></tr>
+      <tr><td>GET</td><td><code>/config/:id</code></td></tr>
+      <tr><td>PUT</td><td><code>/config/:id</code></td></tr>
+      <tr><td>PATCH</td><td><code>/config/update/status/:id</code></td></tr>
+      <tr><td>PATCH</td><td><code>/config/:id/publishing-status</code></td></tr>
+      <tr><td>POST</td><td><code>/config/:offset/:limit</code></td></tr>
+      <tr><td>POST/DELETE</td><td><code>/config/:id/mapping</code>, <code>/config/:id/function</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/tcs.config.repository.ts</code> (lines 39–150+)</li>
+    <li><code>admin-service/src/services/tcs-config.logic.service.ts</code></li>
+    <li><code>connection-studio/backend/src/config/config.controller.ts</code> (lines 46–296)</li>
+    <li><code>connection-studio/backend/src/config/config.repository.ts</code> (lines 1–179)</li>
+    <li><code>connection-studio/backend/src/services/admin-service-client.service.ts</code></li>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (defines the <code>config</code> table — note: locally named <code>config</code>, not <code>tcs_config</code>)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">5. <code>tcs_pull_jobs</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores configuration for data pull jobs — HTTP or SFTP-sourced enrichment data ingestion tasks. Each record defines a source endpoint, connection credentials (encrypted JSONB), file paths, destination table, mode (append/replace), and links to a cron schedule. Used by DEMS to know how to pull enrichment data on a schedule.</p>
+
+  <p><strong>Schema:</strong> <code>id</code> (UUID), <code>tenant_id</code>, <code>endpoint_name</code>, <code>schedule_id</code> (FK → tcs_cron_jobs), <code>source_type</code> (HTTP/SFTP), <code>description</code>, <code>connection</code> (JSONB), <code>file</code> (JSONB), <code>table_name</code>, <code>mode</code>, <code>version</code>, <code>status</code>, <code>publishing_status</code>, <code>comments</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — create/update endpoints</li>
+    <li>connection-studio backend — proxies through admin-service</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>frms-coe-lib <code>getJobId()</code> — looks up pull jobs by id and tenant</li>
+    <li>admin-service — CRUD + status/activation endpoints</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/pull/create</code></td><td>Create pull job</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/job/get/:id</code></td><td>Get job by ID</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/job/get/all/:offset/:limit</code></td><td>List all jobs</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/job/get/status</code></td><td>Filter by status</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/job/update/activation/:id</code></td><td>Toggle activation</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/job/update/status/:id</code></td><td>Update lifecycle status</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/job/update/:id</code></td><td>Update job config</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/dataEnrichment/job.de.repository.ts</code> (lines 80–299+)</li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (line 153 — SELECT by id/tenant)</li>
+    <li><code>connection-studio/backend/src/job/job.controller.ts</code> (lines 56–64, 105–141)</li>
+    <li><code>connection-studio/backend/src/job/job.service.ts</code> (lines 189–288)</li>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 103–127)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">6. <code>tcs_push_jobs</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores configuration for data push jobs — defines the output path and mode for how enriched data is pushed to downstream endpoints (DEAPI). Referenced at runtime by frms-coe-lib when determining where to route processed enrichment output.</p>
+
+  <p><strong>Schema:</strong> <code>id</code> (UUID), <code>tenant_id</code>, <code>endpoint_name</code>, <code>path</code>, <code>mode</code>, <code>table_name</code>, <code>description</code>, <code>version</code>, <code>status</code>, <code>publishing_status</code>, <code>comments</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service, connection-studio backend (proxied)</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>frms-coe-lib <code>getPathPushJob()</code> and <code>getDefaultPushJob()</code> — called at transaction processing time to route enrichment output to DEAPI</li>
+    <li>admin-service — CRUD endpoints</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/push/create</code></td><td>Create push job</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/job/get/:id</code></td><td>Get job by ID (shared with pull)</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/job/update/:id</code></td><td>Update job</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/job/update/status/:id</code></td><td>Update status</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/dataEnrichment/job.de.repository.ts</code> (lines 136–299+)</li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (lines 122, 145 — SELECT by path/tenant and default)</li>
+    <li><code>connection-studio/backend/src/job/job.controller.ts</code> (lines 46–54)</li>
+    <li><code>connection-studio/backend/src/job/job.service.ts</code> (lines 146–187)</li>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 129–147)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">7. <code>tcs_cron_jobs</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores cron schedule definitions used by pull jobs. Each record defines a schedule (cron expression), iteration count, and lifecycle status. Pull jobs reference these schedules via foreign key. DEMS uses these records to know when to trigger pull jobs.</p>
+
+  <p><strong>Schema:</strong> <code>id</code> (UUID), <code>tenant_id</code>, <code>name</code>, <code>cron</code>, <code>iterations</code>, <code>status</code>, <code>comments</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service, connection-studio backend (proxied)</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>frms-coe-lib — via JOIN with <code>tcs_pull_jobs</code> in <code>getJobId()</code> (line 154 configurationBuilder)</li>
+    <li>admin-service — CRUD endpoints</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/schedule/create</code></td><td>Create schedule</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/schedule/:id</code></td><td>Get schedule</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/schedule/update/:id</code></td><td>Update schedule</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/schedule/get/all/:offset/:limit</code></td><td>List schedules</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/schedule/get/status</code></td><td>Filter by status</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/schedule/update/status/:id</code></td><td>Update status</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/dataEnrichment/cron.de.repository.ts</code> (lines 10–150+)</li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (line 154 — JOIN with tcs_pull_jobs)</li>
+    <li><code>connection-studio/backend/src/scheduler/scheduler.controller.ts</code> (lines 28–127)</li>
+    <li><code>connection-studio/backend/src/scheduler/scheduler.service.ts</code></li>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 90–101)</li>
+  </ul>
+
+  <hr>
+
+  <h3 class="section-anchor">8. <code>trs_nodes</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-amber">🔄 Suggested Move → Dev Tools DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores node definitions (as JSONB blobs) used in the Rule Studio rule-flow visual builder. Nodes represent the building blocks of rule logic flows in the drag-and-drop UI. These are development-time artefacts — they support the UI authoring experience and have no runtime consumption by the Tazama processing pipeline.</p>
+
+  <p><strong>Schema:</strong> <code>id</code>, <code>node_json</code> (JSONB), <code>tenant_id</code>, <code>created_by</code>, <code>order</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service only — via node management endpoints</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service, proxied by rule-studio backend — used exclusively by the Rule Studio UI to populate the node palette for rule flow editing</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/v1/admin/nodes</code></td><td>List all nodes</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/nodes/create</code></td><td>Create a node</td></tr>
+      <tr><td>DELETE</td><td><code>/v1/admin/nodes/:nodeId</code></td><td>Delete a node</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/nodes/query</code></td><td>Execute a custom query</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Rule Studio proxied endpoints:</strong><br>
+  <code>GET /nodes</code>, <code>POST /nodes/create</code>, <code>DELETE /nodes/:nodeId</code>, <code>POST /nodes/execute-query</code></p>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/node.repository.ts</code> (lines 5–55)</li>
+    <li><code>rule-studio/backend/src/services/nodes/nodes.controller.ts</code></li>
+    <li><code>rule-studio/database/init/01-create-tables.sql</code> (lines 52–61, 115–124 — schema definition)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> No runtime consumer. Purely a UI development tool. Should move to Dev Tools DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">9. <code>trs_rule_flow</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-amber">🔄 Suggested Move → Dev Tools DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores the visual flow diagrams and test case flow definitions for rules created in Rule Studio. Contains base64-encoded TypeScript files and JSON flow graphs generated by the rule builder and test-case builder UIs. This is source-control-like state for the authoring process, not a runtime configuration.</p>
+
+  <p><strong>Schema:</strong> <code>id</code>, <code>rule_id</code> (FK), <code>flow_json_rule_builder</code> (JSONB), <code>ts_file_base64_rule_builder</code>, <code>flow_json_test_case</code> (JSONB), <code>ts_file_base64_test_case</code>, <code>tenant_id</code>, <code>status_rule_builder</code>, <code>status_test_case</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — create/update via rule flow endpoints, called by Rule Studio</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service, proxied by rule-studio backend — used by Rule Studio UI to display and edit rule flows. No Tazama runtime processor reads this table.</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/trs/rule-flow/:id</code></td><td>Create rule flow</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/trs/rule-flow/:ruleId</code></td><td>Get rule flow</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/trs/rule-flow/status/:ruleId</code></td><td>Get flow status</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/trs/rule-flow/:id</code></td><td>Update rule flow</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/rule-flow.repository.ts</code> (lines 47–120)</li>
+    <li><code>admin-service/src/services/rule-flow.logic.service.ts</code></li>
+    <li><code>rule-studio/backend/src/services/rules/rules.controller.ts</code> (lines 211–293)</li>
+    <li><code>rule-studio/database/init/01-create-tables.sql</code> (lines 3–16, 66–79)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Authoring-only. No runtime consumer. Should move to Dev Tools DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">10. <code>trs_rules</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-amber">🔄 Suggested Move → Dev Tools DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores the rule metadata records managed through Rule Studio — rule name, type, description, linked rule config ID, lifecycle status, publishing status, versioning, and raw JSON rule request. This is the working state of rules under development/review. It is distinct from the <code>rule</code> table: <code>trs_rules</code> tracks the authoring lifecycle; <code>rule</code> holds the deployed runtime config consumed by the rule-processor.</p>
+
+  <p><strong>Schema:</strong> <code>id</code>, <code>rule_name</code>, <code>rule_type</code>, <code>rule_config_id</code>, <code>description</code>, <code>tenant_id</code>, <code>txtp</code>, <code>version</code>, <code>status</code>, <code>publishing_status</code>, <code>updated_by</code>, <code>rulerequest</code> (JSONB), <code>txtp_version</code>, <code>comments</code>, <code>metadata</code> (JSONB)</p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — full CRUD + clone + status update</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service, proxied by Rule Studio backend — exclusively UI-facing. No Tazama runtime service reads <code>trs_rules</code>.</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/trs/rule</code></td><td>Create rule</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/trs/rules/:offset/:limit</code></td><td>List rules</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/trs/rules/:id</code></td><td>Get rule by ID</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/trs/rule/:ruleId</code></td><td>Update rule</td></tr>
+      <tr><td>POST</td><td><code>/v1/admin/trs/rule/clone/:ruleId</code></td><td>Clone rule</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/trs/rule/updateStatus/:ruleId</code></td><td>Update status</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/trs/rule-ids</code></td><td>Get rule IDs</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/trs/rule-configuration/:ruleId</code></td><td>Get linked config</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/rule.repository.ts</code> (lines 6–150+)</li>
+    <li><code>admin-service/src/services/rule.logic.service.ts</code></li>
+    <li><code>rule-studio/backend/src/services/rules/rules.controller.ts</code> (lines 107–354)</li>
+    <li><code>rule-studio/database/init/01-create-tables.sql</code> (lines 19–38, 82–101)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Authoring lifecycle management only. Should move to Dev Tools DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">11. <code>simulation_logs</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-amber">🔄 Suggested Move → Dev Tools DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores simulation execution logs associated with specific rules. Used by Rule Studio to show developers the results of running simulations against a rule configuration. Strictly a developer feedback artefact — the Tazama production pipeline never reads or writes this table.</p>
+
+  <p><strong>Schema:</strong> <code>id</code>, <code>rule_id</code> (FK → trs_rules), <code>log_data</code> (JSONB), <code>tenant_id</code>, <code>created_at</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — <code>POST /v1/admin/simulation-logs/insert</code></li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service, proxied by Rule Studio backend — <code>GET /v1/admin/simulation-logs/:ruleId</code> to display in the Rule Studio UI</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/simulation-logs/insert</code></td><td>Insert log entry</td></tr>
+      <tr><td>GET</td><td><code>/v1/admin/simulation-logs/:ruleId</code></td><td>Get logs for rule</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/simulation-logs.repository.ts</code> (lines 7–124)</li>
+    <li><code>admin-service/src/services/simulation-logs.logic.service.ts</code></li>
+    <li><code>rule-studio/backend/src/services/simulation-logs/simulation-logs.controller.ts</code> (lines 19–65)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Dev tooling only. Should move to Dev Tools DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">12. <code>job_history</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-amber">🔄 Suggested Move → Enrichment DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Records the execution history of pull and push jobs — counts, processed counts, exceptions, and job type. This is an audit/observability table for the enrichment data pipeline. It is JOINed with <code>tcs_pull_jobs</code> and <code>tcs_push_jobs</code> and written by frms-coe-lib's <code>insertJobHistory()</code> which is called from the DEMS enrichment processing path.</p>
+
+  <p><strong>Schema:</strong> <code>id</code> (SERIAL), <code>tenant_id</code>, <code>job_id</code> (UUID), <code>counts</code>, <code>processed_counts</code>, <code>exception</code>, <code>job_type</code>, <code>created_at</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>frms-coe-lib <code>insertJobHistory()</code> — called from the DEMS/enrichment processing runtime (configurationBuilder.ts line 177)</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service — <code>POST /v1/admin/tcs/job/get/history/:offset/:limit</code> (JOINs with tcs_pull_jobs and tcs_push_jobs)</li>
+    <li>connection-studio backend — <code>POST /job/history</code> (proxied)</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/v1/admin/tcs/job/get/history/:offset/:limit</code></td><td>Paginated job history</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/dataEnrichment/job.de.repository.ts</code> (lines 242–299)</li>
+    <li><code>frms-coe-lib/src/builders/configurationBuilder.ts</code> (lines 163–183 — insertJobHistory implementation)</li>
+    <li><code>frms-coe-lib/src/interfaces/database/ConfigurationDB.ts</code> (lines 75–82 — interface definition)</li>
+    <li><code>connection-studio/backend/src/job/job.controller.ts</code> (line 94–103)</li>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 149–158)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Written by enrichment runtime, not configuration management. JOINs are for history UI only and can be accommodated by cross-DB queries or an API call. Should move to Enrichment DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">13. <code>tcs_destination_type_fields</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-blue">🔍 Investigate → Recommended: Configuration DB (alongside <code>tcs_destination_type</code>)</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores field definitions for each destination type collection. Defines the schema of data fields (name, type, parent, serial order) that belong to each <code>destination_type</code>. Provides the structured field mapping metadata that tells Connection Studio how to map transaction fields to enrichment destinations. Seeded with 25 field definitions at initialisation.</p>
+
+  <p><strong>Schema:</strong> <code>field_id</code> (SERIAL PK), <code>name</code>, <code>field_type</code>, <code>parent_id</code> (self-referencing FK for nested fields), <code>serial_no</code>, <code>collection_id</code> (FK → destination_type), <code>tenant_id</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>connection-studio backend — <code>POST /tazama-data-model/destination-types/:destinationTypeId/fields</code> via admin-service</li>
+    <li>Seeded from <code>tcs-init.sql</code> at database initialisation</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>connection-studio backend — to populate the field selector UI when configuring mappings in <code>tcs_config</code></li>
+    <li>admin-service — via <code>AdminServiceClient.addFieldToDestinationType()</code> (admin-service-client.service.ts line 947)</li>
+  </ul>
+
+  <p><strong>Endpoints (connection-studio, proxied through admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/tazama-data-model/destination-types/:id/fields</code></td><td>Add field to destination type</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 22–69)</li>
+    <li><code>connection-studio/backend/src/services/admin-service-client.service.ts</code> (lines 947–964)</li>
+    <li><code>admin-service/src/router.ts</code> — destination-type endpoints (via <code>/v1/admin/tcs/data-model/destination-types</code>)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> This is configuration metadata for the connection mapping UI. It is tightly coupled to <code>tcs_destination_type</code> and <code>tcs_config</code>. It should stay in the Configuration DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">14. <code>tcs_destination_type</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-blue">🔍 Investigate → Recommended: Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Maps collection types to their destinations. Links a named collection (e.g. "transactionDetails", "redis") to a destination (e.g. tazama_data_model, tazama_redis_cache). Used by Connection Studio to categorise where different enrichment outputs are directed. Seeded with 2 default records.</p>
+
+  <p><strong>Schema:</strong> <code>destination_type_id</code> (SERIAL PK), <code>collection_type</code>, <code>name</code>, <code>destination_id</code> (FK → destination), <code>tenant_id</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>connection-studio backend — <code>POST /tazama-data-model/destination-types</code> via admin-service</li>
+    <li>Seeded from <code>tcs-init.sql</code></li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>connection-studio backend UI — for the data model mapping configuration</li>
+    <li>admin-service — existence checks via <code>AdminServiceClient.destinationTypeExists()</code> (line 936)</li>
+  </ul>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 10–20, seed data lines 40–42)</li>
+    <li><code>connection-studio/backend/src/services/admin-service-client.service.ts</code> (lines 919–945)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Core configuration metadata that supports <code>tcs_config</code> mapping definition. Should stay in Configuration DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">15. <code>tcs_destination</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-blue">🔍 Investigate → Recommended: Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  A reference/lookup table defining the two destination systems: <code>tazama_data_model</code> (PostgreSQL enrichment DB) and <code>tazama_redis_cache</code> (Redis). This is static reference data with only two rows, seeded at init. Acts as the root lookup for the destination hierarchy (destination → destination_type → destination_type_fields).</p>
+
+  <p><strong>Schema:</strong> <code>destination_id</code> (SERIAL PK), <code>destination_name</code>, <code>created_at</code>, <code>updated_at</code></p>
+
+  <p><strong>Seed data:</strong> Row 1 = <code>tazama_data_model</code>, Row 2 = <code>tazama_redis_cache</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>Only via database initialisation/seed (tcs-init.sql lines 36–38)</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>connection-studio backend — via JOIN through destination_type lookups</li>
+  </ul>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>connection-studio/backend/tcs-init.sql</code> (lines 3–8, seed lines 36–38)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Static reference data that is the root of the destination hierarchy. No point isolating it. Should stay in Configuration DB with its child tables.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">16. <code>tazama_data_model_json</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-blue">🔍 Investigate → Recommended: Configuration DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Stores the full Tazama data model as a JSONB document, keyed by tenant. This JSON document defines the canonical data model used by Connection Studio to drive the field mapping UI (which fields exist, their types, and how they relate to transaction message structures). It is authored once and queried by the Connection Studio UI.</p>
+
+  <p><strong>Schema:</strong> <code>tenant_id</code>, <code>data_model_json</code> (JSONB), <code>created_at</code>, <code>updated_at</code></p>
+
+  <p><strong>Who writes it:</strong></p>
+  <ul>
+    <li>admin-service — <code>PUT /v1/admin/tcs/data-model/json</code> (upsert with ON CONFLICT on tenant_id)</li>
+    <li>connection-studio backend — <code>PUT /tazama-data-model/json</code> (proxied)</li>
+  </ul>
+
+  <p><strong>Who reads it:</strong></p>
+  <ul>
+    <li>admin-service — <code>GET /v1/admin/tcs/data-model/json</code></li>
+    <li>connection-studio backend — <code>GET /tazama-data-model/json</code> (proxied)</li>
+    <li>admin-service <code>data-model.logic.service.ts</code> — also has a "clone from default tenant" fallback for new tenants</li>
+  </ul>
+
+  <p><strong>Endpoints (admin-service):</strong></p>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Operation</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/v1/admin/tcs/data-model/json</code></td><td>Retrieve data model JSON</td></tr>
+      <tr><td>PUT</td><td><code>/v1/admin/tcs/data-model/json</code></td><td>Upsert data model JSON</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Relevant files:</strong></p>
+  <ul>
+    <li><code>admin-service/src/repositories/configuration/data-model.repository.ts</code> (lines 7–50)</li>
+    <li><code>admin-service/src/services/data-model.logic.service.ts</code></li>
+    <li><code>admin-service/src/app.controller.ts</code> (lines 1615–1662)</li>
+    <li><code>connection-studio/backend/src/tazama-data-model/tazama-data-model.controller.ts</code> (lines 18–86)</li>
+    <li><code>connection-studio/backend/src/tazama-data-model/tazama-data-model.repository.ts</code> (lines 1–31)</li>
+  </ul>
+
+  <p><strong>Assessment:</strong> Configuration metadata for the Connection Studio field mapping UI. Closely related to <code>tcs_destination_type_fields</code> and <code>tcs_config</code>. Should stay in Configuration DB.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">17. <code>trs_masking</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Part of the old simulation structure (pre-simulation-studio). Was used to store masking configurations for simulation data. The current codebase has zero references to this table across admin-service, rule-studio, connection-studio, and frms-coe-lib source files. No active code reads or writes it.</p>
+
+  <p><strong>Relevant files:</strong> None found.</p>
+
+  <p><strong>Assessment:</strong> Dead table from a superseded simulation architecture. Safe to drop.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">18. <code>trs_simulation</code></h3>
+
+  <p><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
+
+  <p><strong>Purpose:</strong><br>
+  Part of the old simulation structure. The name <code>trs_simulation</code> appears only once in a test spec comment in rule-studio, not in any active production code. The current simulation system uses <code>trs_simulation_suites</code>, <code>trs_suite_generations</code>, <code>trs_simulation_runs</code>, and <code>trs_simulation_run_results</code> — all of which live in the <code>simulation</code> database, not <code>configuration</code>.</p>
+
+  <p><strong>Relevant files:</strong> <code>rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts</code> (line 114 — test comment only, not active code)</p>
+
+  <p><strong>Assessment:</strong> Dead table from a superseded simulation architecture. Safe to drop.</p>
+
+  <hr>
+
+  <h2>Summary Table</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Table</th>
+        <th>Current DB</th>
+        <th>Recommended Location</th>
+        <th>Rationale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>rule</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Runtime config consumed by rule-processor</td></tr>
+      <tr><td><code>typology</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Runtime config consumed by typology-processor</td></tr>
+      <tr><td><code>network_map</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Runtime routing config consumed by event-director</td></tr>
+      <tr><td><code>tcs_config</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>DEMS transaction schema config</td></tr>
+      <tr><td><code>tcs_pull_jobs</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Enrichment pull job config, read at runtime</td></tr>
+      <tr><td><code>tcs_push_jobs</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Enrichment push routing, read at runtime</td></tr>
+      <tr><td><code>tcs_cron_jobs</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Cron schedules for pull jobs</td></tr>
+      <tr><td><code>trs_nodes</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Dev Tools DB</span></td><td>Rule Studio UI authoring only</td></tr>
+      <tr><td><code>trs_rule_flow</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Dev Tools DB</span></td><td>Rule Studio UI authoring only</td></tr>
+      <tr><td><code>trs_rules</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Dev Tools DB</span></td><td>Rule authoring lifecycle only</td></tr>
+      <tr><td><code>simulation_logs</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Dev Tools DB</span></td><td>Developer simulation feedback only</td></tr>
+      <tr><td><code>job_history</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Enrichment DB</span></td><td>Written by enrichment runtime</td></tr>
+      <tr><td><code>tcs_destination_type_fields</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>TCS mapping metadata, tightly coupled to tcs_config</td></tr>
+      <tr><td><code>tcs_destination_type</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>TCS destination metadata</td></tr>
+      <tr><td><code>tcs_destination</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Static reference for destination hierarchy</td></tr>
+      <tr><td><code>tazama_data_model_json</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Data model definition for Connection Studio UI</td></tr>
+      <tr><td><code>trs_masking</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Zero references, old simulation structure</td></tr>
+      <tr><td><code>trs_simulation</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Zero references, old simulation structure</td></tr>
+    </tbody>
+  </table>
+
+</div>
+</body>
+</html>

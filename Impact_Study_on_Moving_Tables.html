@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Impact Study on Moving Tables</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #24292e;
+      background: #f6f8fa;
+      padding: 32px 16px 64px;
+    }
+
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+      padding: 48px 56px;
+    }
+
+    h1 {
+      color: #0d1b2a;
+      font-size: 2rem;
+      font-weight: 700;
+      margin-bottom: 24px;
+      line-height: 1.25;
+    }
+
+    h2 {
+      color: #1a3a5c;
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-top: 40px;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #c8d8ea;
+    }
+
+    h3 {
+      color: #2563a8;
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-top: 32px;
+      margin-bottom: 10px;
+    }
+
+    p {
+      margin-bottom: 12px;
+    }
+
+    strong {
+      font-weight: 600;
+    }
+
+    ul, ol {
+      margin: 8px 0 14px 24px;
+    }
+
+    li {
+      margin-bottom: 4px;
+    }
+
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.875em;
+      background: #f0f2f5;
+      border: 1px solid #d8dde4;
+      border-radius: 4px;
+      padding: 1px 5px;
+    }
+
+    pre {
+      background: #f0f2f5;
+      border: 1px solid #d8dde4;
+      border-radius: 6px;
+      padding: 16px 20px;
+      overflow-x: auto;
+      margin: 12px 0 18px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.855em;
+      line-height: 1.55;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid #dde3ea;
+      margin: 28px 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 22px;
+      font-size: 0.9em;
+    }
+
+    thead tr {
+      background: #0d1b2a;
+      color: #ffffff;
+    }
+
+    thead th {
+      padding: 10px 14px;
+      text-align: left;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #f2f5f8;
+    }
+
+    tbody tr:nth-child(odd) {
+      background: #ffffff;
+    }
+
+    tbody td {
+      padding: 8px 14px;
+      border-bottom: 1px solid #e4e8ed;
+      vertical-align: top;
+    }
+
+    /* Status badge pills */
+    .badge {
+      display: inline-block;
+      font-size: 0.8em;
+      font-weight: 600;
+      padding: 2px 10px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+    .badge-green  { background: #d1fae5; color: #065f46; }
+    .badge-amber  { background: #fef3c7; color: #92400e; }
+    .badge-red    { background: #fee2e2; color: #991b1b; }
+    .badge-blue   { background: #dbeafe; color: #1e40af; }
+
+    .meta {
+      font-size: 0.9em;
+      color: #586069;
+      margin-bottom: 6px;
+    }
+
+    .section-anchor {
+      scroll-margin-top: 24px;
+    }
+
+    /* File change blocks */
+    .file-change {
+      margin: 10px 0 8px;
+    }
+
+    .file-change p {
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Impact Study on Moving Tables</h1>
+
+  <p class="meta"><strong>Date:</strong> 2026-06-23</p>
+  <p class="meta"><strong>Scope:</strong> Tables proposed for removal from the <code>configuration</code> database</p>
+  <p class="meta"><strong>Services:</strong> admin-service, rule-studio (backend + database), connection-studio (backend), frms-coe-lib</p>
+
+  <hr>
+
+  <h2>Overview</h2>
+
+  <p>This document details the exact impact of every proposed table movement. For each table, it identifies:</p>
+  <ul>
+    <li>Which HTTP endpoints are affected</li>
+    <li>Every file that must be changed across the stack</li>
+    <li>What specifically must change in each file</li>
+  </ul>
+
+  <p>The movements are grouped into three operations:</p>
+  <ol>
+    <li><strong>Move to Dev Tools DB</strong> — <code>trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code>, <code>simulation_logs</code></li>
+    <li><strong>Move to Enrichment DB</strong> — <code>job_history</code></li>
+    <li><strong>Drop entirely</strong> — <code>trs_masking</code>, <code>trs_simulation</code></li>
+  </ol>
+
+  <hr>
+
+  <h2>Group 1: Move to Dev Tools DB</h2>
+
+  <p>These four tables (<code>trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code>, <code>simulation_logs</code>) are used exclusively by Rule Studio for development-time authoring. None are consumed by the Tazama runtime processing pipeline.</p>
+
+  <hr>
+
+  <h3 class="section-anchor">Table: <code>trs_nodes</code></h3>
+
+  <p><strong>Affected endpoints:</strong></p>
+  <table>
+    <thead><tr><th>Service</th><th>Method</th><th>Path</th></tr></thead>
+    <tbody>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/nodes</code></td></tr>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/nodes/create</code></td></tr>
+      <tr><td>admin-service</td><td>DELETE</td><td><code>/v1/admin/nodes/:nodeId</code></td></tr>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/nodes/query</code></td></tr>
+      <tr><td>rule-studio backend</td><td>GET</td><td><code>/nodes</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/nodes/create</code></td></tr>
+      <tr><td>rule-studio backend</td><td>DELETE</td><td><code>/nodes/:nodeId</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/nodes/execute-query</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Files to change and what to change:</strong></p>
+
+  <div class="file-change">
+    <p><strong>1. <code>admin-service/src/index.ts</code></strong></p>
+    <ul>
+      <li>Add <code>Database.DEV_TOOLS</code> to the <code>CreateStorageManager</code> call alongside the existing databases.</li>
+      <li>Alternatively, if Dev Tools DB reuses the existing <code>SIMULATION</code> handle: map nodes to <code>databaseManager._simulation</code> (but a dedicated enum value is preferred for clarity).</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>2. <code>admin-service/src/services/database.logic.service.ts</code></strong></p>
+    <ul>
+      <li>In <code>handlePostExecuteSqlStatement()</code>, add a case for <code>'dev_tools'</code> (or whatever the new enum value is) → <code>databaseManager._devTools</code>.</li>
+      <li>The <code>handlePostExecuteSqlStatement('configuration', ...)</code> call in <code>node.repository.ts</code> must be updated to use <code>'dev_tools'</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>3. <code>admin-service/src/repositories/configuration/node.repository.ts</code></strong></p>
+    <ul>
+      <li>Change every <code>handlePostExecuteSqlStatement('configuration', ...)</code> call to <code>handlePostExecuteSqlStatement('dev_tools', ...)</code>.</li>
+      <li>No SQL query changes needed — table schema stays identical.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>4. <code>frms-coe-lib/src/services/dbManager.ts</code> (or <code>config/database.config.ts</code>)</strong></p>
+    <ul>
+      <li>Add <code>DEV_TOOLS = 'devTools'</code> to the <code>Database</code> enum.</li>
+      <li>Extend <code>ManagerConfig</code> and <code>DatabaseManagerType</code> to include <code>devToolsConfig?: DBConfig</code> and <code>_devTools?: Pool</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>5. <code>frms-coe-lib/src/builders/devToolsBuilder.ts</code> (new file)</strong></p>
+    <ul>
+      <li>Create a builder that establishes a PostgreSQL pool for the Dev Tools DB. Can be modelled directly on <code>configurationBuilder.ts</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>6. <code>rule-studio/database/init/01-create-tables.sql</code></strong></p>
+    <ul>
+      <li>Remove the <code>CREATE TABLE trs_nodes</code> definition from this file (lines 52–61 and 115–124 — the duplicate).</li>
+      <li>This DDL should live in the Dev Tools DB migration scripts.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>7. Dev Tools DB migration scripts (new, outside current repos)</strong></p>
+    <ul>
+      <li>Add <code>CREATE TABLE trs_nodes (...)</code> with the same schema.</li>
+      <li>Add appropriate indexes: <code>idx_nodes_tenant_id</code>.</li>
+    </ul>
+  </div>
+
+  <hr>
+
+  <h3 class="section-anchor">Table: <code>trs_rule_flow</code></h3>
+
+  <p><strong>Affected endpoints:</strong></p>
+  <table>
+    <thead><tr><th>Service</th><th>Method</th><th>Path</th></tr></thead>
+    <tbody>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/trs/rule-flow/:id</code></td></tr>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/trs/rule-flow/:ruleId</code></td></tr>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/trs/rule-flow/status/:ruleId</code></td></tr>
+      <tr><td>admin-service</td><td>PUT</td><td><code>/v1/admin/trs/rule-flow/:id</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/rules/api/:ruleId/flow</code></td></tr>
+      <tr><td>rule-studio backend</td><td>GET</td><td><code>/rules/api/:ruleId/flow</code></td></tr>
+      <tr><td>rule-studio backend</td><td>GET</td><td><code>/rules/api/:ruleId/flow/status</code></td></tr>
+      <tr><td>rule-studio backend</td><td>PUT</td><td><code>/rules/api/:ruleId/flow</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Files to change and what to change:</strong></p>
+
+  <div class="file-change">
+    <p><strong>1. <code>admin-service/src/index.ts</code></strong></p>
+    <ul>
+      <li>Same as <code>trs_nodes</code>: add <code>Database.DEV_TOOLS</code> initialisation.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>2. <code>admin-service/src/services/database.logic.service.ts</code></strong></p>
+    <ul>
+      <li>Add <code>'dev_tools'</code> case as described above for <code>trs_nodes</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>3. <code>admin-service/src/repositories/configuration/rule-flow.repository.ts</code></strong></p>
+    <ul>
+      <li>Change every <code>handlePostExecuteSqlStatement('configuration', ...)</code> call to <code>handlePostExecuteSqlStatement('dev_tools', ...)</code>.</li>
+      <li>No SQL query changes needed.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>4. <code>admin-service/src/services/rule-flow.logic.service.ts</code></strong></p>
+    <ul>
+      <li>No direct database calls in this file, but verify that it does not pass <code>'configuration'</code> as a database name to any helper. If it does, update to <code>'dev_tools'</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>5. <code>frms-coe-lib</code> changes</strong></p>
+    <ul>
+      <li>Same changes as described for <code>trs_nodes</code> (enum, builder, ManagerConfig).</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>6. <code>rule-studio/database/init/01-create-tables.sql</code></strong></p>
+    <ul>
+      <li>Remove <code>CREATE TABLE trs_rule_flow</code> (lines 3–16 and 66–79).</li>
+      <li>This DDL moves to Dev Tools DB migrations.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>7. Dev Tools DB migration scripts</strong></p>
+    <ul>
+      <li>Add <code>CREATE TABLE trs_rule_flow (...)</code> with identical schema.</li>
+      <li>Add index: <code>idx_trs_rule_flow_rule_id</code>.</li>
+    </ul>
+  </div>
+
+  <hr>
+
+  <h3 class="section-anchor">Table: <code>trs_rules</code></h3>
+
+  <p><strong>Affected endpoints:</strong></p>
+  <table>
+    <thead><tr><th>Service</th><th>Method</th><th>Path</th></tr></thead>
+    <tbody>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/trs/rule</code></td></tr>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/trs/rules/:offset/:limit</code></td></tr>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/trs/rules/:id</code></td></tr>
+      <tr><td>admin-service</td><td>PUT</td><td><code>/v1/admin/trs/rule/:ruleId</code></td></tr>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/trs/rule/clone/:ruleId</code></td></tr>
+      <tr><td>admin-service</td><td>PUT</td><td><code>/v1/admin/trs/rule/updateStatus/:ruleId</code></td></tr>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/trs/rule-ids</code></td></tr>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/trs/rule-configuration/:ruleId</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/rules/api/create</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/rules/api/all</code></td></tr>
+      <tr><td>rule-studio backend</td><td>GET</td><td><code>/rules/api/:id</code></td></tr>
+      <tr><td>rule-studio backend</td><td>PUT</td><td><code>/rules/api/:ruleId</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/rules/api/clone/:ruleId</code></td></tr>
+      <tr><td>rule-studio backend</td><td>PUT</td><td><code>/rules/api/:ruleId/status</code></td></tr>
+      <tr><td>rule-studio backend</td><td>GET</td><td><code>/rules/api/ids</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Files to change and what to change:</strong></p>
+
+  <div class="file-change">
+    <p><strong>1. <code>admin-service/src/index.ts</code></strong></p>
+    <ul>
+      <li>Add <code>Database.DEV_TOOLS</code> to <code>CreateStorageManager</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>2. <code>admin-service/src/services/database.logic.service.ts</code></strong></p>
+    <ul>
+      <li>Add <code>'dev_tools'</code> case.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>3. <code>admin-service/src/repositories/configuration/rule.repository.ts</code></strong></p>
+    <ul>
+      <li>Change every <code>handlePostExecuteSqlStatement('configuration', ...)</code> to <code>handlePostExecuteSqlStatement('dev_tools', ...)</code>.</li>
+      <li>This file has all CRUD + clone + status update queries for <code>trs_rules</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>4. <code>admin-service/src/services/rule.logic.service.ts</code></strong></p>
+    <ul>
+      <li>Review for any direct <code>'configuration'</code> database name references and update to <code>'dev_tools'</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>5. <code>admin-service/src/repositories/configuration/rule-flow.repository.ts</code></strong></p>
+    <ul>
+      <li><code>trs_rule_flow</code> has a FK to <code>trs_rules</code>. After move, both tables are in Dev Tools DB so the FK remains valid. No query changes needed beyond the database handle change.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>6. <code>admin-service/src/repositories/configuration/simulation-logs.repository.ts</code></strong></p>
+    <ul>
+      <li><code>simulation_logs</code> also has a FK to <code>trs_rules</code>. After move, both tables must be in Dev Tools DB (consistent with recommendation). Same database handle change needed.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>7. <code>frms-coe-lib</code> changes</strong></p>
+    <ul>
+      <li>Same enum/builder/ManagerConfig changes as <code>trs_nodes</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>8. <code>rule-studio/database/init/01-create-tables.sql</code></strong></p>
+    <ul>
+      <li>Remove <code>CREATE TABLE trs_rules</code> (lines 19–38 and 82–101 — both copies).</li>
+      <li>Move DDL to Dev Tools DB migrations.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>9. Dev Tools DB migration scripts</strong></p>
+    <ul>
+      <li>Add <code>CREATE TABLE trs_rules (...)</code> with full schema including all indexes: <code>idx_trs_rules_tenant_id</code>, <code>idx_trs_rules_status</code>, <code>idx_trs_rules_version</code>, <code>idx_trs_rules_tenant_status</code>.</li>
+    </ul>
+  </div>
+
+  <hr>
+
+  <h3 class="section-anchor">Table: <code>simulation_logs</code></h3>
+
+  <p><strong>Affected endpoints:</strong></p>
+  <table>
+    <thead><tr><th>Service</th><th>Method</th><th>Path</th></tr></thead>
+    <tbody>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/simulation-logs/insert</code></td></tr>
+      <tr><td>admin-service</td><td>GET</td><td><code>/v1/admin/simulation-logs/:ruleId</code></td></tr>
+      <tr><td>rule-studio backend</td><td>POST</td><td><code>/simulation-logs/insert/:ruleId</code></td></tr>
+      <tr><td>rule-studio backend</td><td>GET</td><td><code>/simulation-logs/:ruleId</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Files to change and what to change:</strong></p>
+
+  <div class="file-change">
+    <p><strong>1. <code>admin-service/src/index.ts</code></strong></p>
+    <ul>
+      <li><code>Database.DEV_TOOLS</code> initialisation (same as above).</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>2. <code>admin-service/src/services/database.logic.service.ts</code></strong></p>
+    <ul>
+      <li>Add <code>'dev_tools'</code> case.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>3. <code>admin-service/src/repositories/configuration/simulation-logs.repository.ts</code></strong></p>
+    <ul>
+      <li>Change every <code>handlePostExecuteSqlStatement('configuration', ...)</code> to <code>handlePostExecuteSqlStatement('dev_tools', ...)</code>.</li>
+      <li><code>simulation_logs</code> has a FK to <code>trs_rules</code>. Since <code>trs_rules</code> is also moving to Dev Tools DB, the FK constraint remains intact — no SQL changes to the queries themselves.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>4. <code>admin-service/src/services/simulation-logs.logic.service.ts</code></strong></p>
+    <ul>
+      <li>Review for any direct database name references and update.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>5. <code>frms-coe-lib</code> changes</strong></p>
+    <ul>
+      <li>Same as above.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>6. Dev Tools DB migration scripts</strong></p>
+    <ul>
+      <li>Add <code>CREATE TABLE simulation_logs (...)</code> schema.</li>
+      <li>FK: <code>rule_id</code> → <code>trs_rules(id)</code> (both in same Dev Tools DB, FK remains valid).</li>
+    </ul>
+  </div>
+
+  <hr>
+
+  <h3>Shared Changes for All Dev Tools DB Moves</h3>
+
+  <p>The following changes are required <strong>once</strong> and apply to all four tables above:</p>
+
+  <div class="file-change">
+    <p><strong><code>frms-coe-lib/src/config/database.config.ts</code></strong></p>
+    <ul>
+      <li>Add: <code>DEV_TOOLS = 'devTools'</code> to the <code>Database</code> enum.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong><code>frms-coe-lib/src/services/dbManager.ts</code></strong></p>
+    <ul>
+      <li>Add <code>devToolsConfig?: DBConfig</code> to <code>ManagerConfig</code>.</li>
+      <li>Add <code>_devTools?: Pool</code> to <code>DatabaseManagerType</code>.</li>
+      <li>Update <code>CreateStorageManager</code> to handle <code>Database.DEV_TOOLS</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong><code>frms-coe-lib/src/builders/devToolsBuilder.ts</code> (new file)</strong></p>
+    <ul>
+      <li>Implement a builder function following the same pattern as <code>configurationBuilder.ts</code>.</li>
+      <li>Expose query methods for nodes, rule flow, rules, and simulation logs as needed.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong><code>frms-coe-lib/src/interfaces/database/DevToolsDB.ts</code> (new file)</strong></p>
+    <ul>
+      <li>Define the <code>DevToolsDB</code> interface with the relevant methods.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong><code>frms-coe-lib/src/index.ts</code></strong></p>
+    <ul>
+      <li>Export the new <code>DevToolsDB</code> interface and builder.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>Environment / deployment configuration (all three services)</strong></p>
+    <ul>
+      <li>Add <code>DEV_TOOLS_DB_HOST</code>, <code>DEV_TOOLS_DB_PORT</code>, <code>DEV_TOOLS_DB_NAME</code>, <code>DEV_TOOLS_DB_USER</code>, <code>DEV_TOOLS_DB_PASSWORD</code>, <code>DEV_TOOLS_DB_CERT_PATH</code> environment variables to admin-service <code>.env</code> and deployment configs (Helm values, docker-compose, etc.).</li>
+    </ul>
+  </div>
+
+  <hr>
+
+  <h2>Group 2: Move to Enrichment DB</h2>
+
+  <h3 class="section-anchor">Table: <code>job_history</code></h3>
+
+  <p><strong>Affected endpoints:</strong></p>
+  <table>
+    <thead><tr><th>Service</th><th>Method</th><th>Path</th></tr></thead>
+    <tbody>
+      <tr><td>admin-service</td><td>POST</td><td><code>/v1/admin/tcs/job/get/history/:offset/:limit</code></td></tr>
+      <tr><td>connection-studio backend</td><td>POST</td><td><code>/job/history</code></td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Impact notes:</strong> The admin-service endpoint JOINs <code>job_history</code> with <code>tcs_pull_jobs</code> and <code>tcs_push_jobs</code>. After moving <code>job_history</code> to the Enrichment DB, this JOIN across databases is no longer possible in a single SQL statement. The endpoint must be refactored to:</p>
+  <ol>
+    <li>Fetch job history rows from Enrichment DB</li>
+    <li>Enrich with job metadata via an in-process JOIN (load job configs from Configuration DB separately and merge in application code)</li>
+  </ol>
+
+  <p><strong>Files to change and what to change:</strong></p>
+
+  <div class="file-change">
+    <p><strong>1. <code>admin-service/src/index.ts</code></strong></p>
+    <ul>
+      <li>Add <code>Database.ENRICHMENT</code> to the <code>CreateStorageManager</code> call.<br>
+      <em>(Note: <code>Database.ENRICHMENT</code> already exists in frms-coe-lib's enum but is currently not connected in admin-service — verify whether admin-service already initialises enrichment.)</em></li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>2. <code>admin-service/src/services/database.logic.service.ts</code></strong></p>
+    <ul>
+      <li>Add a <code>'enrichment'</code> case: <code>databaseManager._enrichment</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>3. <code>admin-service/src/repositories/dataEnrichment/job.de.repository.ts</code></strong> (lines 242–299)</p>
+    <ul>
+      <li>Change the <code>handlePostExecuteSqlStatement('configuration', ...)</code> call for the <code>job_history</code> SELECT to <code>handlePostExecuteSqlStatement('enrichment', ...)</code>.</li>
+      <li><strong>Refactor the JOIN query</strong>: The existing query JOINs <code>job_history</code> with <code>tcs_pull_jobs</code> and <code>tcs_push_jobs</code>. After the move, this cross-DB JOIN must be split:
+        <ul>
+          <li>Query 1 (Enrichment DB): <code>SELECT * FROM job_history WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3</code></li>
+          <li>Query 2 (Configuration DB): <code>SELECT id, endpoint_name, source_type FROM tcs_pull_jobs WHERE id = ANY($1)</code> and <code>SELECT id, endpoint_name FROM tcs_push_jobs WHERE id = ANY($1)</code> using the job IDs returned by Query 1</li>
+          <li>Merge in application service layer.</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>4. <code>admin-service/src/services/job.logic.service.ts</code></strong> (or wherever history handler lives)</p>
+    <ul>
+      <li>Update the <code>getJobHistory()</code> handler to perform the two-step fetch described above.</li>
+      <li>Build the merged result set and return it in the same response shape to avoid breaking the API contract.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>5. <code>frms-coe-lib/src/builders/configurationBuilder.ts</code></strong> (lines 163–183)</p>
+    <ul>
+      <li>The <code>insertJobHistory()</code> method currently runs against the configuration DB pool (<code>this._configuration</code>). Change it to run against the enrichment DB pool (<code>this._enrichment</code>).</li>
+      <li>This means <code>insertJobHistory</code> must be moved out of <code>ConfigurationDB</code> and into <code>EnrichmentDB</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>6. <code>frms-coe-lib/src/interfaces/database/ConfigurationDB.ts</code></strong> (lines 75–82)</p>
+    <ul>
+      <li>Remove <code>insertJobHistory()</code> from the <code>ConfigurationDB</code> interface.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>7. <code>frms-coe-lib/src/interfaces/database/EnrichmentDB.ts</code></strong></p>
+    <ul>
+      <li>Add <code>insertJobHistory(tenantId, jobId, counts, processedCounts, exception, jobType): Promise&lt;void&gt;</code> to the <code>EnrichmentDB</code> interface.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>8. <code>frms-coe-lib/src/builders/enrichmentBuilder.ts</code></strong></p>
+    <ul>
+      <li>Implement <code>insertJobHistory()</code> using the <code>_enrichment</code> pool.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>9. All callers of <code>insertJobHistory()</code> in the DEMS/enrichment processing code</strong></p>
+    <ul>
+      <li>Any service that calls <code>db.insertJobHistory(...)</code> currently resolves this through <code>ConfigurationDB</code>. After the move, it must resolve through <code>EnrichmentDB</code>. Locate all callers with: <code>grep -rn "insertJobHistory" /home/ak/workspace/sim-final-week/</code> and update each call site to use the enrichment database manager handle.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>10. <code>connection-studio/backend/src/job/job.controller.ts</code></strong> (lines 94–103) and <code>job.service.ts</code></p>
+    <ul>
+      <li>No changes needed to connection-studio itself — it calls admin-service via HTTP. The response shape from admin-service's history endpoint must remain identical.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>11. <code>connection-studio/backend/tcs-init.sql</code></strong> (lines 149–158)</p>
+    <ul>
+      <li>Remove the <code>CREATE TABLE job_history</code> DDL. It moves to Enrichment DB migration scripts.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>12. Enrichment DB migration scripts</strong></p>
+    <ul>
+      <li>Add <code>CREATE TABLE job_history (id SERIAL PK, tenant_id TEXT, job_id UUID, counts INTEGER, processed_counts INTEGER, exception TEXT, job_type TEXT, created_at TIMESTAMP DEFAULT NOW())</code>.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>13. Environment / deployment configuration (admin-service)</strong></p>
+    <ul>
+      <li>Confirm <code>ENRICHMENT_DB_*</code> environment variables are already present in admin-service config. If not, add them.</li>
+    </ul>
+  </div>
+
+  <hr>
+
+  <h2>Group 3: Drop from DB Entirely</h2>
+
+  <h3 class="section-anchor">Tables: <code>trs_masking</code> and <code>trs_simulation</code></h3>
+
+  <p><strong>Affected endpoints:</strong> None — no active code references either table.</p>
+
+  <p><strong>Verification:</strong> A full-text search across all TypeScript and SQL files in admin-service, rule-studio, connection-studio, and frms-coe-lib finds zero references to <code>trs_masking</code> and zero references to <code>trs_simulation</code> (the old table — not to be confused with the new <code>trs_simulation_suites</code>, <code>trs_simulation_runs</code>, etc.). The only appearance is a comment in a test spec file (<code>rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts</code> line 114).</p>
+
+  <p><strong>Files to change and what to change:</strong></p>
+
+  <div class="file-change">
+    <p><strong>1. Database migration (drop statements)</strong></p>
+    <ul>
+      <li>Execute: <code>DROP TABLE IF EXISTS trs_masking;</code></li>
+      <li>Execute: <code>DROP TABLE IF EXISTS trs_simulation;</code></li>
+      <li>These should be wrapped in a migration script (e.g. <code>Vx__drop_obsolete_simulation_tables.sql</code>) and run against the <code>configuration</code> database.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>2. Any schema definition files that declare these tables</strong></p>
+    <ul>
+      <li>Search for <code>trs_masking</code> and <code>trs_simulation</code> in SQL/migration files within the repo and any deployment infrastructure repos (Helm charts, docker-compose init scripts). Remove those <code>CREATE TABLE</code> statements.</li>
+    </ul>
+  </div>
+
+  <div class="file-change">
+    <p><strong>3. <code>rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts</code></strong> (line 114)</p>
+    <ul>
+      <li>The string <code>trs_simulation</code> appears in a test description comment. While this does not affect runtime behaviour, it should be updated to reflect the current table names (<code>trs_simulation_suites</code>) for accuracy.</li>
+    </ul>
+  </div>
+
+  <p><strong>No application code changes are required</strong> — neither table has any active reads or writes.</p>
+
+  <hr>
+
+  <h2>Impact Summary Matrix</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Table</th>
+        <th>Move To</th>
+        <th>Endpoints Impacted</th>
+        <th>Files Changed</th>
+        <th>Cross-DB Join Refactor Needed</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>trs_nodes</code></td><td>Dev Tools DB</td><td>8 endpoints</td><td>6 files + new DB infra</td><td>No</td></tr>
+      <tr><td><code>trs_rule_flow</code></td><td>Dev Tools DB</td><td>8 endpoints</td><td>5 files + new DB infra</td><td>No</td></tr>
+      <tr><td><code>trs_rules</code></td><td>Dev Tools DB</td><td>15 endpoints</td><td>6 files + new DB infra</td><td>No</td></tr>
+      <tr><td><code>simulation_logs</code></td><td>Dev Tools DB</td><td>4 endpoints</td><td>4 files + new DB infra</td><td>No</td></tr>
+      <tr><td><code>job_history</code></td><td>Enrichment DB</td><td>2 endpoints</td><td>10 files</td><td>Yes — JOIN split required</td></tr>
+      <tr><td><code>trs_masking</code></td><td>Drop</td><td>0 endpoints</td><td>Migration script only</td><td>No</td></tr>
+      <tr><td><code>trs_simulation</code></td><td>Drop</td><td>0 endpoints</td><td>Migration script + 1 test comment</td><td>No</td></tr>
+    </tbody>
+  </table>
+
+  <hr>
+
+  <h2>Consolidated File Change List</h2>
+
+  <h3>admin-service</h3>
+
+  <table>
+    <thead><tr><th>File</th><th>Change Required</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/index.ts</code></td><td>Add <code>Database.DEV_TOOLS</code> and confirm <code>Database.ENRICHMENT</code> in <code>CreateStorageManager</code></td></tr>
+      <tr><td><code>src/services/database.logic.service.ts</code></td><td>Add <code>'dev_tools'</code> and <code>'enrichment'</code> cases to the database router switch</td></tr>
+      <tr><td><code>src/repositories/configuration/node.repository.ts</code></td><td>Change DB handle from <code>'configuration'</code> to <code>'dev_tools'</code></td></tr>
+      <tr><td><code>src/repositories/configuration/rule-flow.repository.ts</code></td><td>Change DB handle from <code>'configuration'</code> to <code>'dev_tools'</code></td></tr>
+      <tr><td><code>src/repositories/configuration/rule.repository.ts</code></td><td>Change DB handle from <code>'configuration'</code> to <code>'dev_tools'</code></td></tr>
+      <tr><td><code>src/repositories/configuration/simulation-logs.repository.ts</code></td><td>Change DB handle from <code>'configuration'</code> to <code>'dev_tools'</code></td></tr>
+      <tr><td><code>src/repositories/dataEnrichment/job.de.repository.ts</code></td><td>Change <code>job_history</code> queries to <code>'enrichment'</code> handle; split cross-DB JOIN into two queries</td></tr>
+      <tr><td><code>src/services/rule.logic.service.ts</code></td><td>Review and update any hardcoded <code>'configuration'</code> DB name references</td></tr>
+      <tr><td><code>src/services/rule-flow.logic.service.ts</code></td><td>Review and update any hardcoded <code>'configuration'</code> DB name references</td></tr>
+      <tr><td><code>src/services/simulation-logs.logic.service.ts</code></td><td>Review and update any hardcoded <code>'configuration'</code> DB name references</td></tr>
+      <tr><td><code>src/services/job.logic.service.ts</code></td><td>Refactor job history handler for two-step cross-DB fetch and in-app merge</td></tr>
+    </tbody>
+  </table>
+
+  <h3>rule-studio</h3>
+
+  <table>
+    <thead><tr><th>File</th><th>Change Required</th></tr></thead>
+    <tbody>
+      <tr><td><code>database/init/01-create-tables.sql</code></td><td>Remove <code>CREATE TABLE trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code> DDL (both duplicate blocks)</td></tr>
+      <tr><td><code>backend/test/services/fetch-from-dlh.service.spec.ts</code></td><td>Update test description comment referencing <code>trs_simulation</code> (cosmetic — line 114)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>connection-studio</h3>
+
+  <table>
+    <thead><tr><th>File</th><th>Change Required</th></tr></thead>
+    <tbody>
+      <tr><td><code>backend/tcs-init.sql</code></td><td>Remove <code>CREATE TABLE job_history</code> DDL (lines 149–158)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>frms-coe-lib</h3>
+
+  <table>
+    <thead><tr><th>File</th><th>Change Required</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/config/database.config.ts</code></td><td>Add <code>DEV_TOOLS = 'devTools'</code> to <code>Database</code> enum</td></tr>
+      <tr><td><code>src/services/dbManager.ts</code></td><td>Add <code>devToolsConfig?: DBConfig</code> to <code>ManagerConfig</code>; add <code>_devTools?: Pool</code> to <code>DatabaseManagerType</code>; update <code>CreateStorageManager</code></td></tr>
+      <tr><td><code>src/interfaces/database/ConfigurationDB.ts</code></td><td>Remove <code>insertJobHistory()</code> method from interface</td></tr>
+      <tr><td><code>src/interfaces/database/EnrichmentDB.ts</code></td><td>Add <code>insertJobHistory()</code> method to interface</td></tr>
+      <tr><td><code>src/interfaces/database/DevToolsDB.ts</code></td><td><strong>New file</strong> — define <code>DevToolsDB</code> interface with node, rule flow, rules, and simulation log methods</td></tr>
+      <tr><td><code>src/builders/configurationBuilder.ts</code></td><td>Remove <code>insertJobHistory()</code> implementation</td></tr>
+      <tr><td><code>src/builders/enrichmentBuilder.ts</code></td><td>Add <code>insertJobHistory()</code> implementation</td></tr>
+      <tr><td><code>src/builders/devToolsBuilder.ts</code></td><td><strong>New file</strong> — implement Dev Tools DB builder with all relevant query methods</td></tr>
+      <tr><td><code>src/index.ts</code></td><td>Export new <code>DevToolsDB</code> interface and <code>devToolsBuilder</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>New infrastructure / migration scripts</h3>
+
+  <table>
+    <thead><tr><th>Asset</th><th>Change Required</th></tr></thead>
+    <tbody>
+      <tr><td>Dev Tools DB init SQL</td><td><code>CREATE TABLE trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code>, <code>simulation_logs</code> with all indexes and FKs</td></tr>
+      <tr><td>Enrichment DB migration</td><td><code>CREATE TABLE job_history</code></td></tr>
+      <tr><td>Configuration DB migration</td><td><code>DROP TABLE IF EXISTS trs_masking; DROP TABLE IF EXISTS trs_simulation;</code></td></tr>
+      <tr><td>Deployment env configs</td><td>Add <code>DEV_TOOLS_DB_*</code> env vars to admin-service; confirm <code>ENRICHMENT_DB_*</code> vars</td></tr>
+    </tbody>
+  </table>
+
+</div>
+</body>
+</html>

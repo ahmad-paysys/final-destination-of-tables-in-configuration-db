@@ -10,16 +10,16 @@
 
 1. [Overview](#overview)
 2. [Group 1: Move to Dev Tools DB](#group-1-move-to-dev-tools-db)
-   - [trs_nodes](#table-trs_nodes)
-   - [trs_rule_flow](#table-trs_rule_flow)
-   - [trs_rules](#table-trs_rules)
-   - [simulation_logs](#table-simulation_logs)
+   - [trs\_nodes](#table-trs_nodes)
+   - [trs\_rule\_flow](#table-trs_rule_flow)
+   - [trs\_rules](#table-trs_rules)
+   - [simulation\_logs](#table-simulation_logs)
    - [Shared Changes for All Dev Tools DB Moves](#shared-changes-for-all-dev-tools-db-moves)
 3. [Group 2: Move to Enrichment DB](#group-2-move-to-enrichment-db)
-   - [job_history](#table-job_history)
+   - [job\_history](#table-job_history)
 4. [Group 3: Drop from DB Entirely](#group-3-drop-from-db-entirely)
-   - [trs_masking and trs_simulation](#tables-trs_masking-and-trs_simulation)
-   - [tcs_destination, tcs_destination_type, tcs_destination_type_fields](#tables-tcs_destination-tcs_destination_type-tcs_destination_type_fields)
+   - [trs\_masking and trs\_simulation](#tables-trs_masking-and-trs_simulation)
+   - [tcs\_destination, tcs\_destination\_type, tcs\_destination\_type\_fields](#tables-tcs_destination-tcs_destination_type-tcs_destination_type_fields)
 5. [Impact Summary Matrix](#impact-summary-matrix)
 6. [Consolidated File Change List](#consolidated-file-change-list)
 
@@ -36,6 +36,8 @@ The movements are grouped into three operations:
 1. **Move to Dev Tools DB** — `trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs`
 2. **Move to Enrichment DB** — `job_history`
 3. **Drop entirely** — `trs_masking`, `trs_simulation`, `tcs_destination`, `tcs_destination_type`, `tcs_destination_type_fields`
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -89,6 +91,8 @@ These four tables (`trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs`)
 - Add `CREATE TABLE trs_nodes (...)` with the same schema.
 - Add appropriate indexes: `idx_nodes_tenant_id`.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### Table: `trs_rule_flow`
@@ -131,6 +135,8 @@ These four tables (`trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs`)
 **7. Dev Tools DB migration scripts**  
 - Add `CREATE TABLE trs_rule_flow (...)` with identical schema.
 - Add index: `idx_trs_rule_flow_rule_id`.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -187,6 +193,8 @@ These four tables (`trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs`)
 **9. Dev Tools DB migration scripts**  
 - Add `CREATE TABLE trs_rules (...)` with full schema including all indexes: `idx_trs_rules_tenant_id`, `idx_trs_rules_status`, `idx_trs_rules_version`, `idx_trs_rules_tenant_status`.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### Table: `simulation_logs`
@@ -222,6 +230,8 @@ These four tables (`trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs`)
 - Add `CREATE TABLE simulation_logs (...)` schema.
 - FK: `rule_id` → `trs_rules(id)` (both in same Dev Tools DB, FK remains valid).
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### Shared Changes for All Dev Tools DB Moves
@@ -248,6 +258,8 @@ The following changes are required **once** and apply to all four tables above:
 
 **Environment / deployment configuration (all three services)**  
 - Add `DEV_TOOLS_DB_HOST`, `DEV_TOOLS_DB_PORT`, `DEV_TOOLS_DB_NAME`, `DEV_TOOLS_DB_USER`, `DEV_TOOLS_DB_PASSWORD`, `DEV_TOOLS_DB_CERT_PATH` environment variables to admin-service `.env` and deployment configs (Helm values, docker-compose, etc.).
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -314,6 +326,8 @@ The following changes are required **once** and apply to all four tables above:
 **13. Environment / deployment configuration (admin-service)**  
 - Confirm `ENRICHMENT_DB_*` environment variables are already present in admin-service config. If not, add them.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ## Group 3: Drop from DB Entirely
@@ -338,6 +352,8 @@ The following changes are required **once** and apply to all four tables above:
 - The string `trs_simulation` appears in a test description comment. While this does not affect runtime behaviour, it should be updated to reflect the current table names (`trs_simulation_suites`) for accuracy.
 
 **No application code changes are required** — neither table has any active reads or writes.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -392,6 +408,8 @@ These endpoints are used only for initial UI scaffolding in Connection Studio. T
 
 **No rule-studio changes required** — rule-studio has no references to these tables.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ## Impact Summary Matrix
@@ -408,6 +426,8 @@ These endpoints are used only for initial UI scaffolding in Connection Studio. T
 | `tcs_destination` | Drop | 3 endpoints (UI scaffold only) | 3 files + migration script | No |
 | `tcs_destination_type` | Drop | 3 endpoints (UI scaffold only) | 3 files + migration script | No |
 | `tcs_destination_type_fields` | Drop | 3 endpoints (UI scaffold only) | 3 files + migration script | No |
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -468,3 +488,5 @@ These endpoints are used only for initial UI scaffolding in Connection Studio. T
 | Enrichment DB migration | `CREATE TABLE job_history` |
 | Configuration DB migration | `DROP TABLE IF EXISTS trs_masking; DROP TABLE IF EXISTS trs_simulation; DROP TABLE IF EXISTS destination_type_fields; DROP TABLE IF EXISTS destination_type; DROP TABLE IF EXISTS destination;` (in order — child tables first) |
 | Deployment env configs | Add `DEV_TOOLS_DB_*` env vars to admin-service; confirm `ENRICHMENT_DB_*` vars |
+
+[↑ Table of Contents](#table-of-contents)

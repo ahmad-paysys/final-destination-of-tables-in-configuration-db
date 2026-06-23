@@ -19,6 +19,32 @@ The tables in this database were grown organically and the operational/business 
 
 ---
 
+## Table of Contents
+
+1. [Architecture Overview](#architecture-overview)
+2. [Table-by-Table Analysis](#table-by-table-analysis)
+   - [1. rule](#1-rule)
+   - [2. typology](#2-typology)
+   - [3. network\_map](#3-network_map)
+   - [4. tcs\_config](#4-tcs_config)
+   - [5. tcs\_pull\_jobs](#5-tcs_pull_jobs)
+   - [6. tcs\_push\_jobs](#6-tcs_push_jobs)
+   - [7. tcs\_cron\_jobs](#7-tcs_cron_jobs)
+   - [8. trs\_nodes](#8-trs_nodes)
+   - [9. trs\_rule\_flow](#9-trs_rule_flow)
+   - [10. trs\_rules](#10-trs_rules)
+   - [11. simulation\_logs](#11-simulation_logs)
+   - [12. job\_history](#12-job_history)
+   - [13. tcs\_destination\_type\_fields](#13-tcs_destination_type_fields)
+   - [14. tcs\_destination\_type](#14-tcs_destination_type)
+   - [15. tcs\_destination](#15-tcs_destination)
+   - [16. tazama\_data\_model\_json](#16-tazama_data_model_json)
+   - [17. trs\_masking](#17-trs_masking)
+   - [18. trs\_simulation](#18-trs_simulation)
+3. [Summary Table](#summary-table)
+
+---
+
 ## Architecture Overview
 
 All database access is centralised through the **admin-service**. Neither rule-studio nor connection-studio backends hold direct database connections to the `configuration` database — they proxy all operations via HTTP to the admin-service. The `frms-coe-lib` provides the `configurationBuilder`, which is instantiated inside the admin-service, and exposes typed query methods that run directly against the PostgreSQL pool.
@@ -28,6 +54,8 @@ Rule Studio Backend  ──HTTP──▶  Admin Service  ──pg pool──▶ 
 Connection Studio Backend ──HTTP──▶  Admin Service  ──pg pool──▶  configuration DB
 frms-coe-lib configurationBuilder (loaded by admin-service process)
 ```
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -67,6 +95,8 @@ Stores the runtime rule configurations consumed by the rule-processor service. E
 - `frms-coe-lib/src/builders/configurationBuilder.ts` (line 54 — SELECT query)
 - `rule-studio/backend/src/services/simulation-studio/generation-engine/run-simulation.service.ts` (lines 301–306 — simulation seeding)
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 2. `typology`
@@ -99,6 +129,8 @@ Stores typology configurations consumed by the typology-processor service. Each 
 - `admin-service/src/repositories/configuration/typology.config.repository.ts`
 - `frms-coe-lib/src/builders/configurationBuilder.ts` (line 86 — SELECT query)
 - `rule-studio/backend/src/services/simulation-studio/generation-engine/run-simulation.service.ts` (lines 301–306)
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -134,6 +166,8 @@ Stores the active network map that defines how transaction types are routed to t
 - `admin-service/src/services/database.logic.service.ts` (lines 54–77 — transaction wrapping)
 - `frms-coe-lib/src/builders/configurationBuilder.ts` (line 110 — SELECT query)
 - `rule-studio/backend/src/services/simulation-studio/generation-engine/run-simulation.service.ts` (lines 301–306)
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -193,6 +227,8 @@ The Transaction Configuration Schema (TCS) config table. Stores the schema defin
 - `connection-studio/backend/src/services/admin-service-client.service.ts`
 - `connection-studio/backend/tcs-init.sql` (defines the `config` table — note: locally named `config`, not `tcs_config`)
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 5. `tcs_pull_jobs`
@@ -231,6 +267,8 @@ Stores configuration for data pull jobs — HTTP or SFTP-sourced enrichment data
 - `connection-studio/backend/src/job/job.service.ts` (lines 189–288)
 - `connection-studio/backend/tcs-init.sql` (lines 103–127)
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 6. `tcs_push_jobs`
@@ -264,6 +302,8 @@ Stores configuration for data push jobs — defines the output path and mode for
 - `connection-studio/backend/src/job/job.controller.ts` (lines 46–54)
 - `connection-studio/backend/src/job/job.service.ts` (lines 146–187)
 - `connection-studio/backend/tcs-init.sql` (lines 129–147)
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -301,6 +341,8 @@ Stores cron schedule definitions used by pull jobs. Each record defines a schedu
 - `connection-studio/backend/src/scheduler/scheduler.service.ts`
 - `connection-studio/backend/tcs-init.sql` (lines 90–101)
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 8. `trs_nodes`
@@ -337,6 +379,8 @@ Stores node definitions (as JSONB blobs) used in the Rule Studio rule-flow visua
 
 **Assessment:** No runtime consumer. Purely a UI development tool. Should move to Dev Tools DB.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 9. `trs_rule_flow`
@@ -370,6 +414,8 @@ Stores the visual flow diagrams and test case flow definitions for rules created
 - `rule-studio/database/init/01-create-tables.sql` (lines 3–16, 66–79)
 
 **Assessment:** Authoring-only. No runtime consumer. Should move to Dev Tools DB.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -409,6 +455,8 @@ Stores the rule metadata records managed through Rule Studio — rule name, type
 
 **Assessment:** Authoring lifecycle management only. Should move to Dev Tools DB.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 11. `simulation_logs`
@@ -439,6 +487,8 @@ Stores simulation execution logs associated with specific rules. Used by Rule St
 - `rule-studio/backend/src/services/simulation-logs/simulation-logs.controller.ts` (lines 19–65)
 
 **Assessment:** Dev tooling only. Should move to Dev Tools DB.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -473,6 +523,8 @@ Records the execution history of pull and push jobs — counts, processed counts
 
 **Assessment:** Written by enrichment runtime, not configuration management. JOINs are for history UI only and can be accommodated by cross-DB queries or an API call. Should move to Enrichment DB.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 13. `tcs_destination_type_fields`
@@ -497,6 +549,8 @@ Stores field definitions for each destination type collection. Defines the schem
 
 **Assessment:** This is static seed data for a UI component that has no bearing on the Tazama runtime. The data it holds is essentially a hardcoded schema descriptor. It does not belong in the configuration DB and should be dropped (with the field definitions moved to application-level constants or config files if the Connection Studio UI still needs them).
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 14. `tcs_destination_type`
@@ -519,6 +573,8 @@ Maps collection types to two hardcoded destination names (`transactionDetails` �
 - `connection-studio/backend/src/services/admin-service-client.service.ts` (lines 919–945)
 
 **Assessment:** Two hardcoded rows of UI scaffold data. Should be dropped from the database; any UI logic that references these values should be refactored to use constants.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -543,6 +599,8 @@ Root lookup table in the destination hierarchy, defining the two destination sys
 - `connection-studio/backend/tcs-init.sql` (lines 3–8, seed lines 36–38)
 
 **Assessment:** Two static rows of seed data that represent hardcoded system constants. These values (`tazama_data_model`, `tazama_redis_cache`) are better represented as application-level constants. Should be dropped along with its child tables `tcs_destination_type` and `tcs_destination_type_fields`.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -580,6 +638,8 @@ Stores the full Tazama data model as a JSONB document, keyed by tenant. This JSO
 
 **Assessment:** Configuration metadata for the Connection Studio field mapping UI. Should stay in Configuration DB. Note: the previously investigated `tcs_destination_type_fields`, `tcs_destination_type`, and `tcs_destination` tables are being dropped — `tazama_data_model_json` is independent of that hierarchy and is not affected.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 17. `trs_masking`
@@ -593,6 +653,8 @@ Part of the old simulation structure (pre-simulation-studio). Was used to store 
 
 **Assessment:** Dead table from a superseded simulation architecture. Safe to drop.
 
+[↑ Table of Contents](#table-of-contents)
+
 ---
 
 ### 18. `trs_simulation`
@@ -605,6 +667,8 @@ Part of the old simulation structure. The name `trs_simulation` appears only onc
 **Relevant files:** `rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts` (line 114 — test comment only, not active code)
 
 **Assessment:** Dead table from a superseded simulation architecture. Safe to drop.
+
+[↑ Table of Contents](#table-of-contents)
 
 ---
 
@@ -630,3 +694,5 @@ Part of the old simulation structure. The name `trs_simulation` appears only onc
 | `tazama_data_model_json` | configuration | ✅ Configuration DB | Data model definition for Connection Studio UI |
 | `trs_masking` | configuration | ❌ Drop | Zero references, old simulation structure |
 | `trs_simulation` | configuration | ❌ Drop | Zero references, old simulation structure |
+
+[↑ Table of Contents](#table-of-contents)

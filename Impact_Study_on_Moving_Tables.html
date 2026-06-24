@@ -306,16 +306,22 @@
 
   html { scroll-behavior: smooth; scroll-padding-top: 70px; }
 
+  /* Mermaid diagram container — full-bleed, scrollable */
   .diagram-wrap {
-    margin: 1.4rem 0 0.6rem;
-    border: 1px solid var(--details-border);
-    border-radius: 8px;
+    position: relative;
+    margin: 1.4rem -1rem 0.6rem;
+    border-top: 1px solid var(--details-border);
+    border-bottom: 1px solid var(--details-border);
     background: var(--details-bg);
-    padding: 1.2rem 1rem;
+    padding: 1.4rem 1.2rem;
     overflow-x: auto;
-    text-align: center;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    cursor: grab;
   }
-  .diagram-wrap .mermaid { display: inline-block; max-width: 100%; }
+  .diagram-wrap:active { cursor: grabbing; }
+  .diagram-wrap .mermaid { display: inline-block; min-width: max-content; }
+  .diagram-wrap .mermaid svg { min-width: 700px; height: auto !important; }
 </style>
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
@@ -334,7 +340,7 @@
         if (t === 'solar') return { primaryColor: '#eee8d5', primaryTextColor: '#586e75', primaryBorderColor: '#93a1a1', lineColor: '#586e75', background: '#fdf6e3', mainBkg: '#fdf6e3', nodeBorder: '#93a1a1', clusterBkg: '#f5efdc', titleColor: '#073642', edgeLabelBackground: '#fdf6e3' };
         return { primaryColor: '#f3f5f8', primaryTextColor: '#24292e', primaryBorderColor: '#8a95a3', lineColor: '#6b7a8d', background: '#ffffff', mainBkg: '#f3f5f8', nodeBorder: '#8a95a3', clusterBkg: '#fafbfc', titleColor: '#0d1b3e', edgeLabelBackground: '#ffffff' };
       })(),
-      flowchart: { curve: 'basis', htmlLabels: true, rankSpacing: 60, nodeSpacing: 30 }
+      flowchart: { curve: 'basis', htmlLabels: true, rankSpacing: 80, nodeSpacing: 50 }
     });
     document.querySelectorAll('.mermaid').forEach(el => { el.removeAttribute('data-processed'); });
     mermaid.run({ nodes: document.querySelectorAll('.mermaid') });
@@ -383,11 +389,10 @@
   <li>What specifically must change in each file</li>
 </ul>
 
-<p>The movements are grouped into three operations:</p>
+<p>The movements are grouped into two operations:</p>
 <ol>
   <li><strong>Move to Dev Tools DB</strong> — <code>trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code>, <code>simulation_logs</code></li>
   <li><strong>Move to Enrichment DB</strong> — <code>job_history</code></li>
-  <li><strong>Drop entirely</strong> — <code>trs_masking</code>, <code>trs_simulation</code>, <code>tcs_destination</code>, <code>tcs_destination_type</code>, <code>tcs_destination_type_fields</code></li>
 </ol>
 
 <div class="diagram-wrap">
@@ -400,33 +405,24 @@ graph LR
         t10[trs_rules]
         t11[simulation_logs]
         t12[job_history]
-        t13[tcs_destination_type_fields]
-        t14[tcs_destination_type]
-        t15[tcs_destination]
-        t17[trs_masking]
-        t18[trs_simulation]
     end
 
     subgraph DEST["Destination"]
         direction TB
-        dev[("Dev Tools DB\n— new database")]
-        enr[("Enrichment DB\n— existing")]
-        drp["Drop\n— remove"]
+        dev[("Dev Tools DB")]
+        enr[("Enrichment DB")]
     end
 
     t8 & t9 & t10 & t11 --> dev
     t12 --> enr
-    t13 & t14 & t15 & t17 & t18 --> drp
 
     classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e
     classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00
-    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14
     classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748
 
     class dev devt
     class enr enrichm
-    class drp drop
-    class t8,t9,t10,t11,t12,t13,t14,t15,t17,t18 src
+    class t8,t9,t10,t11,t12 src
 </div>
 </div>
 
@@ -449,12 +445,6 @@ graph LR
     <li><a href="#group-2-move-to-enrichment-db">Group 2: Move to Enrichment DB</a>
       <ul>
         <li><a href="#table-job_history">job_history</a></li>
-      </ul>
-    </li>
-    <li><a href="#group-3-drop-from-db-entirely">Group 3: Drop from DB Entirely</a>
-      <ul>
-        <li><a href="#tables-trs_masking-and-trs_simulation">trs_masking and trs_simulation</a></li>
-        <li><a href="#tables-tcs_destination-tcs_destination_type-tcs_destination_type_fields">tcs_destination, tcs_destination_type, tcs_destination_type_fields</a></li>
       </ul>
     </li>
     <li><a href="#impact-summary-matrix">Impact Summary Matrix</a></li>
@@ -785,99 +775,6 @@ Confirm <code>ENRICHMENT_DB_*</code> environment variables are already present i
 </div>
 </details>
 
-<details class="section" open id="group-3-drop-from-db-entirely">
-<summary><h2>Group 3: Drop from DB Entirely</h2></summary>
-<div class="section-body">
-
-<details class="subsection" id="tables-trs_masking-and-trs_simulation">
-<summary><h3>Tables: <code>trs_masking</code> and <code>trs_simulation</code></h3></summary>
-<div class="subsection-body">
-
-<p><strong>Affected endpoints:</strong> None — no active code references either table.</p>
-
-<p><strong>Verification:</strong> A full-text search across all TypeScript and SQL files in admin-service, rule-studio, connection-studio, and frms-coe-lib finds zero references to <code>trs_masking</code> and zero references to <code>trs_simulation</code> (the old table — not to be confused with the new <code>trs_simulation_suites</code>, <code>trs_simulation_runs</code>, etc.). The only appearance is a comment in a test spec file (<code>rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts</code> line 114).</p>
-
-<p><strong>Files to change and what to change:</strong></p>
-
-<p><strong>1. Database migration (drop statements)</strong><br>
-Execute: <code>DROP TABLE IF EXISTS trs_masking;</code><br>
-Execute: <code>DROP TABLE IF EXISTS trs_simulation;</code><br>
-These should be wrapped in a migration script (e.g. <code>Vx__drop_obsolete_simulation_tables.sql</code>) and run against the <code>configuration</code> database.</p>
-
-<p><strong>2. Any schema definition files that declare these tables</strong><br>
-Search for <code>trs_masking</code> and <code>trs_simulation</code> in SQL/migration files within the repo and any deployment infrastructure repos (Helm charts, docker-compose init scripts). Remove those <code>CREATE TABLE</code> statements.</p>
-
-<p><strong>3. <code>rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts</code></strong> (line 114)<br>
-The string <code>trs_simulation</code> appears in a test description comment. While this does not affect runtime behaviour, it should be updated to reflect the current table names (<code>trs_simulation_suites</code>) for accuracy.</p>
-
-<p><strong>No application code changes are required</strong> — neither table has any active reads or writes.</p>
-
-</div>
-</details>
-
-<details class="subsection" id="tables-tcs_destination-tcs_destination_type-tcs_destination_type_fields">
-<summary><h3>Tables: <code>tcs_destination</code>, <code>tcs_destination_type</code>, <code>tcs_destination_type_fields</code></h3></summary>
-<div class="subsection-body">
-
-<p><strong>Affected endpoints:</strong></p>
-<table>
-  <thead><tr><th>Service</th><th>Method</th><th>Path</th></tr></thead>
-  <tbody>
-    <tr><td>connection-studio backend</td><td>POST</td><td><code>/tazama-data-model/destination-types</code></td></tr>
-    <tr><td>connection-studio backend</td><td>GET</td><td><code>/tazama-data-model/destination-types/:id/exists</code></td></tr>
-    <tr><td>connection-studio backend</td><td>POST</td><td><code>/tazama-data-model/destination-types/:id/fields</code></td></tr>
-  </tbody>
-</table>
-
-<p>These endpoints are used only for initial UI scaffolding in Connection Studio. They are not called during normal user workflows and have no consumers in the Tazama processing pipeline.</p>
-
-<p><strong>Verification:</strong> No TypeScript files in admin-service or frms-coe-lib reference <code>destination_type</code>, <code>destination_type_fields</code>, or <code>tcs_destination</code> table names directly. The only references are in <code>connection-studio/backend/src/services/admin-service-client.service.ts</code> (the HTTP proxy methods) and <code>connection-studio/backend/tcs-init.sql</code> (the DDL and seed data). The admin-service router exposes the proxy endpoints but holds no repository code for these tables — it passes calls through to the configuration DB generically.</p>
-
-<p><strong>Files to change and what to change:</strong></p>
-
-<p><strong>1. Database migration (drop statements)</strong><br>
-Execute in order (child tables first due to FK constraints):</p>
-<pre><code>DROP TABLE IF EXISTS destination_type_fields;
-DROP TABLE IF EXISTS destination_type;
-DROP TABLE IF EXISTS destination;</code></pre>
-<p><em>(Note: the actual table names in <code>tcs-init.sql</code> are <code>destination</code>, <code>destination_type</code>, <code>destination_type_fields</code> — without the <code>tcs_</code> prefix used informally in documentation.)</em><br>
-Wrap in a migration script (e.g. <code>Vx__drop_destination_hierarchy_tables.sql</code>) and run against the <code>configuration</code> database.</p>
-
-<p><strong>2. <code>connection-studio/backend/tcs-init.sql</code></strong></p>
-<ul>
-  <li>Remove <code>CREATE TABLE destination</code> (lines 3–8)</li>
-  <li>Remove <code>CREATE TABLE destination_type</code> (lines 10–20)</li>
-  <li>Remove <code>CREATE TABLE destination_type_fields</code> (lines 22–34)</li>
-  <li>Remove all seed <code>INSERT</code> statements for these tables (lines 36–69)</li>
-  <li>Remove the <code>CONSTRAINT destination_type_destination_id_fkey</code> and <code>destination_type_fields_*</code> FK references from any remaining table definitions</li>
-</ul>
-
-<p><strong>3. <code>connection-studio/backend/src/services/admin-service-client.service.ts</code></strong></p>
-<ul>
-  <li>Remove or deprecate <code>createDestinationType()</code> (line 919)</li>
-  <li>Remove or deprecate <code>destinationTypeExists()</code> (line 936)</li>
-  <li>Remove or deprecate <code>addFieldToDestinationType()</code> (line 947)</li>
-  <li>If these methods are called from elsewhere in connection-studio, trace those callers and remove the calls or replace with hardcoded constants.</li>
-</ul>
-
-<p><strong>4. <code>connection-studio/backend/src/tazama-data-model/tazama-data-model.service.ts</code></strong><br>
-Review for any calls to the destination-type methods above and remove them.
-The <code>tazama_data_model_json</code> table and its endpoints (<code>GET/PUT /tazama-data-model/json</code>) are <strong>not affected</strong> — they are independent and should be retained.</p>
-
-<p><strong>5. Any admin-service router/controller stubs for these endpoints</strong><br>
-Check <code>admin-service/src/router.ts</code> for routes under <code>/v1/admin/tcs/data-model/destination-types</code> and <code>/v1/admin/tcs/data-model/collections</code>. Remove those route registrations and their handler references.
-Remove corresponding handler functions from <code>admin-service/src/app.controller.ts</code>.</p>
-
-<p><strong>No frms-coe-lib changes required</strong> — the library has no knowledge of these tables.</p>
-
-<p><strong>No rule-studio changes required</strong> — rule-studio has no references to these tables.</p>
-
-</div>
-</details>
-
-</div>
-</details>
-
 <details class="section" open id="impact-summary-matrix">
 <summary><h2>Impact Summary Matrix</h2></summary>
 <div class="section-body">
@@ -898,11 +795,6 @@ Remove corresponding handler functions from <code>admin-service/src/app.controll
     <tr><td><code>trs_rules</code></td><td><span class="badge badge-amber">Dev Tools DB</span></td><td>15 endpoints</td><td>6 files + new DB infra</td><td>No</td></tr>
     <tr><td><code>simulation_logs</code></td><td><span class="badge badge-amber">Dev Tools DB</span></td><td>4 endpoints</td><td>4 files + new DB infra</td><td>No</td></tr>
     <tr><td><code>job_history</code></td><td><span class="badge badge-amber">Enrichment DB</span></td><td>2 endpoints</td><td>10 files</td><td>Yes — JOIN split required</td></tr>
-    <tr><td><code>trs_masking</code></td><td><span class="badge badge-red">Drop</span></td><td>0 endpoints</td><td>Migration script only</td><td>No</td></tr>
-    <tr><td><code>trs_simulation</code></td><td><span class="badge badge-red">Drop</span></td><td>0 endpoints</td><td>Migration script + 1 test comment</td><td>No</td></tr>
-    <tr><td><code>tcs_destination</code></td><td><span class="badge badge-red">Drop</span></td><td>3 endpoints (UI scaffold only)</td><td>3 files + migration script</td><td>No</td></tr>
-    <tr><td><code>tcs_destination_type</code></td><td><span class="badge badge-red">Drop</span></td><td>3 endpoints (UI scaffold only)</td><td>3 files + migration script</td><td>No</td></tr>
-    <tr><td><code>tcs_destination_type_fields</code></td><td><span class="badge badge-red">Drop</span></td><td>3 endpoints (UI scaffold only)</td><td>3 files + migration script</td><td>No</td></tr>
   </tbody>
 </table>
 
@@ -930,8 +822,6 @@ Remove corresponding handler functions from <code>admin-service/src/app.controll
     <tr><td><code>src/services/rule-flow.logic.service.ts</code></td><td>Review and update any hardcoded <code>'configuration'</code> DB name references</td></tr>
     <tr><td><code>src/services/simulation-logs.logic.service.ts</code></td><td>Review and update any hardcoded <code>'configuration'</code> DB name references</td></tr>
     <tr><td><code>src/services/job.logic.service.ts</code></td><td>Refactor job history handler for two-step cross-DB fetch and in-app merge</td></tr>
-    <tr><td><code>src/router.ts</code></td><td>Remove route registrations for <code>/v1/admin/tcs/data-model/destination-types</code> and <code>/v1/admin/tcs/data-model/collections</code> endpoints</td></tr>
-    <tr><td><code>src/app.controller.ts</code></td><td>Remove handler functions for destination-type and collections endpoints</td></tr>
   </tbody>
 </table>
 </div>
@@ -944,7 +834,6 @@ Remove corresponding handler functions from <code>admin-service/src/app.controll
   <thead><tr><th>File</th><th>Change Required</th></tr></thead>
   <tbody>
     <tr><td><code>database/init/01-create-tables.sql</code></td><td>Remove <code>CREATE TABLE trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code> DDL (both duplicate blocks)</td></tr>
-    <tr><td><code>backend/test/services/fetch-from-dlh.service.spec.ts</code></td><td>Update test description comment referencing <code>trs_simulation</code> (cosmetic — line 114)</td></tr>
   </tbody>
 </table>
 </div>
@@ -956,9 +845,7 @@ Remove corresponding handler functions from <code>admin-service/src/app.controll
 <table>
   <thead><tr><th>File</th><th>Change Required</th></tr></thead>
   <tbody>
-    <tr><td><code>backend/tcs-init.sql</code></td><td>Remove <code>CREATE TABLE job_history</code> DDL (lines 149–158); remove <code>CREATE TABLE destination</code>, <code>destination_type</code>, <code>destination_type_fields</code> DDL and all seed INSERTs (lines 3–69)</td></tr>
-    <tr><td><code>backend/src/services/admin-service-client.service.ts</code></td><td>Remove <code>createDestinationType()</code>, <code>destinationTypeExists()</code>, <code>addFieldToDestinationType()</code> methods (lines 919–964)</td></tr>
-    <tr><td><code>backend/src/tazama-data-model/tazama-data-model.service.ts</code></td><td>Remove any calls to destination-type admin-service methods</td></tr>
+    <tr><td><code>backend/tcs-init.sql</code></td><td>Remove <code>CREATE TABLE job_history</code> DDL (lines 149–158)</td></tr>
   </tbody>
 </table>
 </div>
@@ -992,7 +879,6 @@ Remove corresponding handler functions from <code>admin-service/src/app.controll
   <tbody>
     <tr><td>Dev Tools DB init SQL</td><td><code>CREATE TABLE trs_nodes</code>, <code>trs_rule_flow</code>, <code>trs_rules</code>, <code>simulation_logs</code> with all indexes and FKs</td></tr>
     <tr><td>Enrichment DB migration</td><td><code>CREATE TABLE job_history</code></td></tr>
-    <tr><td>Configuration DB migration</td><td><code>DROP TABLE IF EXISTS trs_masking; DROP TABLE IF EXISTS trs_simulation; DROP TABLE IF EXISTS destination_type_fields; DROP TABLE IF EXISTS destination_type; DROP TABLE IF EXISTS destination;</code> (in order — child tables first)</td></tr>
     <tr><td>Deployment env configs</td><td>Add <code>DEV_TOOLS_DB_*</code> env vars to admin-service; confirm <code>ENRICHMENT_DB_*</code> vars</td></tr>
   </tbody>
 </table>
@@ -1044,6 +930,21 @@ Remove corresponding handler functions from <code>admin-service/src/app.controll
         if (el.tagName && el.tagName.toLowerCase() === 'details') el.open = true;
         el = el.parentElement;
       }
+    });
+  });
+
+  // Drag-to-scroll on diagram containers
+  document.querySelectorAll('.diagram-wrap').forEach(function(wrap) {
+    var isDown = false, startX, scrollLeft;
+    wrap.addEventListener('mousedown', function(e) {
+      isDown = true; startX = e.pageX - wrap.offsetLeft; scrollLeft = wrap.scrollLeft;
+    });
+    wrap.addEventListener('mouseleave', function() { isDown = false; });
+    wrap.addEventListener('mouseup', function() { isDown = false; });
+    wrap.addEventListener('mousemove', function(e) {
+      if (!isDown) return;
+      e.preventDefault();
+      wrap.scrollLeft = scrollLeft - (e.pageX - wrap.offsetLeft - startX);
     });
   });
 })();

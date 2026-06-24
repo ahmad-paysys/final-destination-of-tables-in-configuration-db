@@ -309,17 +309,22 @@
   /* Smooth scroll for in-page anchors */
   html { scroll-behavior: smooth; scroll-padding-top: 70px; }
 
-  /* Mermaid diagram container */
+  /* Mermaid diagram container — full-bleed, scrollable */
   .diagram-wrap {
-    margin: 1.4rem 0 0.6rem;
-    border: 1px solid var(--details-border);
-    border-radius: 8px;
+    position: relative;
+    margin: 1.4rem -1rem 0.6rem;
+    border-top: 1px solid var(--details-border);
+    border-bottom: 1px solid var(--details-border);
     background: var(--details-bg);
-    padding: 1.2rem 1rem;
+    padding: 1.4rem 1.2rem;
     overflow-x: auto;
-    text-align: center;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    cursor: grab;
   }
-  .diagram-wrap .mermaid { display: inline-block; max-width: 100%; }
+  .diagram-wrap:active { cursor: grabbing; }
+  .diagram-wrap .mermaid { display: inline-block; min-width: max-content; }
+  .diagram-wrap .mermaid svg { min-width: 700px; height: auto !important; }
 </style>
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
@@ -339,7 +344,7 @@
         if (t === 'solar') return { primaryColor: '#eee8d5', primaryTextColor: '#586e75', primaryBorderColor: '#93a1a1', lineColor: '#586e75', background: '#fdf6e3', mainBkg: '#fdf6e3', nodeBorder: '#93a1a1', clusterBkg: '#f5efdc', titleColor: '#073642', edgeLabelBackground: '#fdf6e3' };
         return { primaryColor: '#f3f5f8', primaryTextColor: '#24292e', primaryBorderColor: '#8a95a3', lineColor: '#6b7a8d', background: '#ffffff', mainBkg: '#f3f5f8', nodeBorder: '#8a95a3', clusterBkg: '#fafbfc', titleColor: '#0d1b3e', edgeLabelBackground: '#ffffff' };
       })(),
-      flowchart: { curve: 'basis', htmlLabels: true, rankSpacing: 60, nodeSpacing: 30 }
+      flowchart: { curve: 'basis', htmlLabels: true, rankSpacing: 80, nodeSpacing: 50 }
     });
     document.querySelectorAll('.mermaid').forEach(el => { el.removeAttribute('data-processed'); });
     mermaid.run({ nodes: document.querySelectorAll('.mermaid') });
@@ -381,13 +386,12 @@
 
 <h2>Executive Summary</h2>
 
-<p>The <code>configuration</code> database currently hosts tables that serve four distinct operational domains:</p>
+<p>The <code>configuration</code> database currently hosts tables that serve three distinct operational domains:</p>
 
 <ol>
   <li><strong>Core configuration objects</strong> — rule engine artifacts consumed at runtime by the Tazama processing stack</li>
   <li><strong>Developer tooling</strong> — rule authoring, flow design, and simulation state used only by Rule Studio</li>
   <li><strong>Enrichment metadata</strong> — job execution history that belongs with enrichment infrastructure</li>
-  <li><strong>Connection mapping metadata</strong> — destination hierarchy tables that serve the Connection Studio UI but have no runtime consumer in the processing pipeline</li>
 </ol>
 
 <p>The tables in this database were grown organically and the operational/business boundaries have blurred. This report documents the purpose, usage, and current state of every table to support the boundary-clarification exercise.</p>
@@ -409,38 +413,29 @@ graph LR
         t10[trs_rules]
         t11[simulation_logs]
         t12[job_history]
-        t13[tcs_destination_type_fields]
-        t14[tcs_destination_type]
-        t15[tcs_destination]
-        t16[tazama_data_model_json]
-        t17[trs_masking]
-        t18[trs_simulation]
+        t13[tazama_data_model_json]
     end
 
     subgraph DEST["Recommended destinations"]
         direction TB
-        cfg[("Configuration DB\n— stay")]
-        dev[("Dev Tools DB\n— move")]
-        enr[("Enrichment DB\n— move")]
-        drp["Drop\n— remove"]
+        cfg[("Configuration DB")]
+        dev[("Dev Tools DB")]
+        enr[("Enrichment DB")]
     end
 
-    t1 & t2 & t3 & t4 & t5 & t6 & t7 & t16 --> cfg
+    t1 & t2 & t3 & t4 & t5 & t6 & t7 & t13 --> cfg
     t8 & t9 & t10 & t11 --> dev
     t12 --> enr
-    t13 & t14 & t15 & t17 & t18 --> drp
 
     classDef keep    fill:#d4edda,stroke:#3a7d52,color:#1a3d28
     classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e
     classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00
-    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14
     classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748
 
     class cfg keep
     class dev devt
     class enr enrichm
-    class drp drop
-    class t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13,t14,t15,t16,t17,t18 src
+    class t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13 src
 </div>
 </div>
 
@@ -466,12 +461,7 @@ graph LR
         <li><a href="#tbl-trs_rules">10. trs_rules</a></li>
         <li><a href="#tbl-simulation_logs">11. simulation_logs</a></li>
         <li><a href="#tbl-job_history">12. job_history</a></li>
-        <li><a href="#tbl-tcs_destination_type_fields">13. tcs_destination_type_fields</a></li>
-        <li><a href="#tbl-tcs_destination_type">14. tcs_destination_type</a></li>
-        <li><a href="#tbl-tcs_destination">15. tcs_destination</a></li>
-        <li><a href="#tbl-tazama_data_model_json">16. tazama_data_model_json</a></li>
-        <li><a href="#tbl-trs_masking">17. trs_masking</a></li>
-        <li><a href="#tbl-trs_simulation">18. trs_simulation</a></li>
+        <li><a href="#tbl-tazama_data_model_json">13. tazama_data_model_json</a></li>
       </ul>
     </li>
     <li><a href="#summary-table">Summary Table</a></li>
@@ -1073,109 +1063,11 @@ Records the execution history of pull and push jobs — counts, processed counts
 </div>
 </details>
 
-<details class="subsection" id="tbl-tcs_destination_type_fields">
-<summary><h3>13. <code>tcs_destination_type_fields</code></h3></summary>
-<div class="subsection-body">
-
-<p class="category-line"><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
-
-<p><strong>Purpose:</strong><br>
-Stores field definitions for each destination type collection. Defines the schema of data fields (name, type, parent, serial order) that belong to each <code>destination_type</code>. Seeded with 25 hardcoded field definitions at initialisation. This is static UI scaffold data — it describes a fixed field hierarchy for the Connection Studio mapping UI and has no runtime consumer in the Tazama processing pipeline.</p>
-
-<p><strong>Schema:</strong> <code>field_id</code> (SERIAL PK), <code>name</code>, <code>field_type</code>, <code>parent_id</code> (self-referencing FK for nested fields), <code>serial_no</code>, <code>collection_id</code> (FK → destination_type), <code>tenant_id</code></p>
-
-<p><strong>Who writes it:</strong></p>
-<ul>
-  <li>Seeded from <code>tcs-init.sql</code> at database initialisation only</li>
-  <li>connection-studio backend — <code>POST /tazama-data-model/destination-types/:destinationTypeId/fields</code> (rarely used post-seed)</li>
-</ul>
-
-<p><strong>Who reads it:</strong></p>
-<ul>
-  <li>connection-studio backend — to populate the field selector UI</li>
-</ul>
-
-<p><strong>Relevant files:</strong></p>
-<ul>
-  <li><code>connection-studio/backend/tcs-init.sql</code> (lines 22–69)</li>
-  <li><code>connection-studio/backend/src/services/admin-service-client.service.ts</code> (lines 947–964)</li>
-</ul>
-
-<p><strong>Assessment:</strong> This is static seed data for a UI component that has no bearing on the Tazama runtime. The data it holds is essentially a hardcoded schema descriptor. It does not belong in the configuration DB and should be dropped (with the field definitions moved to application-level constants or config files if the Connection Studio UI still needs them).</p>
-
-</div>
-</details>
-
-<details class="subsection" id="tbl-tcs_destination_type">
-<summary><h3>14. <code>tcs_destination_type</code></h3></summary>
-<div class="subsection-body">
-
-<p class="category-line"><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
-
-<p><strong>Purpose:</strong><br>
-Maps collection types to two hardcoded destination names (<code>transactionDetails</code> → <code>tazama_data_model</code>, <code>redis</code> → <code>tazama_redis_cache</code>). Seeded with exactly 2 rows at initialisation. No runtime process in the Tazama pipeline queries this table — it exists only to support the Connection Studio field mapping UI scaffolding.</p>
-
-<p><strong>Schema:</strong> <code>destination_type_id</code> (SERIAL PK), <code>collection_type</code>, <code>name</code>, <code>destination_id</code> (FK → destination), <code>tenant_id</code></p>
-
-<p><strong>Who writes it:</strong></p>
-<ul>
-  <li>Seeded from <code>tcs-init.sql</code> only</li>
-</ul>
-
-<p><strong>Who reads it:</strong></p>
-<ul>
-  <li>connection-studio backend UI scaffolding — existence checks via <code>AdminServiceClient.destinationTypeExists()</code> (line 936)</li>
-</ul>
-
-<p><strong>Relevant files:</strong></p>
-<ul>
-  <li><code>connection-studio/backend/tcs-init.sql</code> (lines 10–20, seed data lines 40–42)</li>
-  <li><code>connection-studio/backend/src/services/admin-service-client.service.ts</code> (lines 919–945)</li>
-</ul>
-
-<p><strong>Assessment:</strong> Two hardcoded rows of UI scaffold data. Should be dropped from the database; any UI logic that references these values should be refactored to use constants.</p>
-
-</div>
-</details>
-
-<details class="subsection" id="tbl-tcs_destination">
-<summary><h3>15. <code>tcs_destination</code></h3></summary>
-<div class="subsection-body">
-
-<p class="category-line"><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
-
-<p><strong>Purpose:</strong><br>
-Root lookup table in the destination hierarchy, defining the two destination systems: <code>tazama_data_model</code> and <code>tazama_redis_cache</code>. Contains exactly 2 rows, written only at database initialisation. No runtime service in the Tazama processing stack reads this table.</p>
-
-<p><strong>Schema:</strong> <code>destination_id</code> (SERIAL PK), <code>destination_name</code>, <code>created_at</code>, <code>updated_at</code></p>
-
-<p><strong>Seed data:</strong> Row 1 = <code>tazama_data_model</code>, Row 2 = <code>tazama_redis_cache</code></p>
-
-<p><strong>Who writes it:</strong></p>
-<ul>
-  <li>Only via database initialisation/seed (tcs-init.sql lines 36–38)</li>
-</ul>
-
-<p><strong>Who reads it:</strong></p>
-<ul>
-  <li>connection-studio backend — via JOIN through destination_type lookups (UI scaffolding only)</li>
-</ul>
-
-<p><strong>Relevant files:</strong></p>
-<ul>
-  <li><code>connection-studio/backend/tcs-init.sql</code> (lines 3–8, seed lines 36–38)</li>
-</ul>
-
-<p><strong>Assessment:</strong> Two static rows of seed data that represent hardcoded system constants. These values (<code>tazama_data_model</code>, <code>tazama_redis_cache</code>) are better represented as application-level constants. Should be dropped along with its child tables <code>tcs_destination_type</code> and <code>tcs_destination_type_fields</code>.</p>
-
-</div>
-</details>
-
 <details class="subsection" id="tbl-tazama_data_model_json">
-<summary><h3>16. <code>tazama_data_model_json</code></h3></summary>
+<summary><h3>13. <code>tazama_data_model_json</code></h3></summary>
 <div class="subsection-body">
 
-<p class="category-line"><strong>Category:</strong> <span class="badge badge-blue">🔍 Investigate → Recommended: Configuration DB</span></p>
+<p class="category-line"><strong>Category:</strong> <span class="badge badge-green">✅ Needed in Configuration DB</span></p>
 
 <p><strong>Purpose:</strong><br>
 Stores the full Tazama data model as a JSONB document, keyed by tenant. This JSON document defines the canonical data model used by Connection Studio to drive the field mapping UI (which fields exist, their types, and how they relate to transaction message structures). It is authored once and queried by the Connection Studio UI.</p>
@@ -1213,39 +1105,7 @@ Stores the full Tazama data model as a JSONB document, keyed by tenant. This JSO
   <li><code>connection-studio/backend/src/tazama-data-model/tazama-data-model.repository.ts</code> (lines 1–31)</li>
 </ul>
 
-<p><strong>Assessment:</strong> Configuration metadata for the Connection Studio field mapping UI. Should stay in Configuration DB. Note: the previously investigated <code>tcs_destination_type_fields</code>, <code>tcs_destination_type</code>, and <code>tcs_destination</code> tables are being dropped — <code>tazama_data_model_json</code> is independent of that hierarchy and is not affected.</p>
-
-</div>
-</details>
-
-<details class="subsection" id="tbl-trs_masking">
-<summary><h3>17. <code>trs_masking</code></h3></summary>
-<div class="subsection-body">
-
-<p class="category-line"><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
-
-<p><strong>Purpose:</strong><br>
-Part of the old simulation structure (pre-simulation-studio). Was used to store masking configurations for simulation data. The current codebase has zero references to this table across admin-service, rule-studio, connection-studio, and frms-coe-lib source files. No active code reads or writes it.</p>
-
-<p><strong>Relevant files:</strong> None found.</p>
-
-<p><strong>Assessment:</strong> Dead table from a superseded simulation architecture. Safe to drop.</p>
-
-</div>
-</details>
-
-<details class="subsection" id="tbl-trs_simulation">
-<summary><h3>18. <code>trs_simulation</code></h3></summary>
-<div class="subsection-body">
-
-<p class="category-line"><strong>Category:</strong> <span class="badge badge-red">❌ Not Needed — Drop from DB</span></p>
-
-<p><strong>Purpose:</strong><br>
-Part of the old simulation structure. The name <code>trs_simulation</code> appears only once in a test spec comment in rule-studio, not in any active production code. The current simulation system uses <code>trs_simulation_suites</code>, <code>trs_suite_generations</code>, <code>trs_simulation_runs</code>, and <code>trs_simulation_run_results</code> — all of which live in the <code>simulation</code> database, not <code>configuration</code>.</p>
-
-<p><strong>Relevant files:</strong> <code>rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts</code> (line 114 — test comment only, not active code)</p>
-
-<p><strong>Assessment:</strong> Dead table from a superseded simulation architecture. Safe to drop.</p>
+<p><strong>Assessment:</strong> Configuration metadata for the Connection Studio field mapping UI. Should stay in Configuration DB.</p>
 
 </div>
 </details>
@@ -1279,12 +1139,7 @@ Part of the old simulation structure. The name <code>trs_simulation</code> appea
     <tr><td><code>trs_rules</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Dev Tools DB</span></td><td>Rule authoring lifecycle only</td></tr>
     <tr><td><code>simulation_logs</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Dev Tools DB</span></td><td>Developer simulation feedback only</td></tr>
     <tr><td><code>job_history</code></td><td>configuration</td><td><span class="badge badge-amber">🔄 Enrichment DB</span></td><td>Written by enrichment runtime</td></tr>
-    <tr><td><code>tcs_destination_type_fields</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Static UI scaffold seed data, no runtime consumer</td></tr>
-    <tr><td><code>tcs_destination_type</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Two hardcoded rows of UI scaffold, no runtime consumer</td></tr>
-    <tr><td><code>tcs_destination</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Two hardcoded rows of UI scaffold, values better as constants</td></tr>
     <tr><td><code>tazama_data_model_json</code></td><td>configuration</td><td><span class="badge badge-green">✅ Configuration DB</span></td><td>Data model definition for Connection Studio UI</td></tr>
-    <tr><td><code>trs_masking</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Zero references, old simulation structure</td></tr>
-    <tr><td><code>trs_simulation</code></td><td>configuration</td><td><span class="badge badge-red">❌ Drop</span></td><td>Zero references, old simulation structure</td></tr>
   </tbody>
 </table>
 
@@ -1334,6 +1189,21 @@ Part of the old simulation structure. The name <code>trs_simulation</code> appea
         if (el.tagName && el.tagName.toLowerCase() === 'details') el.open = true;
         el = el.parentElement;
       }
+    });
+  });
+
+  // Drag-to-scroll on diagram containers
+  document.querySelectorAll('.diagram-wrap').forEach(function(wrap) {
+    var isDown = false, startX, scrollLeft;
+    wrap.addEventListener('mousedown', function(e) {
+      isDown = true; startX = e.pageX - wrap.offsetLeft; scrollLeft = wrap.scrollLeft;
+    });
+    wrap.addEventListener('mouseleave', function() { isDown = false; });
+    wrap.addEventListener('mouseup', function() { isDown = false; });
+    wrap.addEventListener('mousemove', function(e) {
+      if (!isDown) return;
+      e.preventDefault();
+      wrap.scrollLeft = scrollLeft - (e.pageX - wrap.offsetLeft - startX);
     });
   });
 })();

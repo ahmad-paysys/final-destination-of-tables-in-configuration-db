@@ -17,11 +17,8 @@
    - [Shared Changes for All Dev Tools DB Moves](#shared-changes-for-all-dev-tools-db-moves)
 3. [Group 2: Move to Enrichment DB](#group-2-move-to-enrichment-db)
    - [job\_history](#table-job_history)
-4. [Group 3: Drop from DB Entirely](#group-3-drop-from-db-entirely)
-   - [trs\_masking and trs\_simulation](#tables-trs_masking-and-trs_simulation)
-   - [tcs\_destination, tcs\_destination\_type, tcs\_destination\_type\_fields](#tables-tcs_destination-tcs_destination_type-tcs_destination_type_fields)
-5. [Impact Summary Matrix](#impact-summary-matrix)
-6. [Consolidated File Change List](#consolidated-file-change-list)
+4. [Impact Summary Matrix](#impact-summary-matrix)
+5. [Consolidated File Change List](#consolidated-file-change-list)
 
 ---
 
@@ -32,10 +29,9 @@ This document details the exact impact of every proposed table movement. For eac
 - Every file that must be changed across the stack
 - What specifically must change in each file
 
-The movements are grouped into three operations:
+The movements are grouped into two operations:
 1. **Move to Dev Tools DB** — `trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs`
 2. **Move to Enrichment DB** — `job_history`
-3. **Drop entirely** — `trs_masking`, `trs_simulation`, `tcs_destination`, `tcs_destination_type`, `tcs_destination_type_fields`
 
 ```mermaid
 graph LR
@@ -46,33 +42,24 @@ graph LR
         t10[trs_rules]
         t11[simulation_logs]
         t12[job_history]
-        t13[tcs_destination_type_fields]
-        t14[tcs_destination_type]
-        t15[tcs_destination]
-        t17[trs_masking]
-        t18[trs_simulation]
     end
 
     subgraph dest["Destination"]
         direction TB
         dev[("Dev Tools DB\n— new database")]
         enr[("Enrichment DB\n— existing")]
-        drp["Drop\n— remove entirely"]
     end
 
     t8 & t9 & t10 & t11 --> dev
     t12 --> enr
-    t13 & t14 & t15 & t17 & t18 --> drp
 
     classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e,rx:6
     classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00,rx:6
-    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14,rx:6
     classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748,rx:4
 
     class dev devt
     class enr enrichm
-    class drp drop
-    class t8,t9,t10,t11,t12,t13,t14,t15,t17,t18 src
+    class t8,t9,t10,t11,t12 src
 ```
 
 [↑ Table of Contents](#table-of-contents)
@@ -368,88 +355,6 @@ The following changes are required **once** and apply to all four tables above:
 
 ---
 
-## Group 3: Drop from DB Entirely
-
-### Tables: `trs_masking` and `trs_simulation`
-
-**Affected endpoints:** None — no active code references either table.
-
-**Verification:** A full-text search across all TypeScript and SQL files in admin-service, rule-studio, connection-studio, and frms-coe-lib finds zero references to `trs_masking` and zero references to `trs_simulation` (the old table — not to be confused with the new `trs_simulation_suites`, `trs_simulation_runs`, etc.). The only appearance is a comment in a test spec file (`rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts` line 114).
-
-**Files to change and what to change:**
-
-**1. Database migration (drop statements)**  
-- Execute: `DROP TABLE IF EXISTS trs_masking;`
-- Execute: `DROP TABLE IF EXISTS trs_simulation;`
-- These should be wrapped in a migration script (e.g. `Vx__drop_obsolete_simulation_tables.sql`) and run against the `configuration` database.
-
-**2. Any schema definition files that declare these tables**  
-- Search for `trs_masking` and `trs_simulation` in SQL/migration files within the repo and any deployment infrastructure repos (Helm charts, docker-compose init scripts). Remove those `CREATE TABLE` statements.
-
-**3. `rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts`** (line 114)  
-- The string `trs_simulation` appears in a test description comment. While this does not affect runtime behaviour, it should be updated to reflect the current table names (`trs_simulation_suites`) for accuracy.
-
-**No application code changes are required** — neither table has any active reads or writes.
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
-### Tables: `tcs_destination`, `tcs_destination_type`, `tcs_destination_type_fields`
-
-**Affected endpoints:**
-
-| Service | Method | Path |
-|---------|--------|------|
-| connection-studio backend | POST | `/tazama-data-model/destination-types` |
-| connection-studio backend | GET | `/tazama-data-model/destination-types/:id/exists` |
-| connection-studio backend | POST | `/tazama-data-model/destination-types/:id/fields` |
-
-These endpoints are used only for initial UI scaffolding in Connection Studio. They are not called during normal user workflows and have no consumers in the Tazama processing pipeline.
-
-**Verification:** No TypeScript files in admin-service or frms-coe-lib reference `destination_type`, `destination_type_fields`, or `tcs_destination` table names directly. The only references are in `connection-studio/backend/src/services/admin-service-client.service.ts` (the HTTP proxy methods) and `connection-studio/backend/tcs-init.sql` (the DDL and seed data). The admin-service router exposes the proxy endpoints but holds no repository code for these tables — it passes calls through to the configuration DB generically.
-
-**Files to change and what to change:**
-
-**1. Database migration (drop statements)**  
-- Execute in order (child tables first due to FK constraints):
-  ```sql
-  DROP TABLE IF EXISTS destination_type_fields;
-  DROP TABLE IF EXISTS destination_type;
-  DROP TABLE IF EXISTS destination;
-  ```
-  *(Note: the actual table names in `tcs-init.sql` are `destination`, `destination_type`, `destination_type_fields` — without the `tcs_` prefix used informally in documentation.)*
-- Wrap in a migration script (e.g. `Vx__drop_destination_hierarchy_tables.sql`) and run against the `configuration` database.
-
-**2. `connection-studio/backend/tcs-init.sql`**  
-- Remove `CREATE TABLE destination` (lines 3–8)
-- Remove `CREATE TABLE destination_type` (lines 10–20)
-- Remove `CREATE TABLE destination_type_fields` (lines 22–34)
-- Remove all seed `INSERT` statements for these tables (lines 36–69)
-- Remove the `CONSTRAINT destination_type_destination_id_fkey` and `destination_type_fields_*` FK references from any remaining table definitions
-
-**3. `connection-studio/backend/src/services/admin-service-client.service.ts`**  
-- Remove or deprecate `createDestinationType()` (line 919)
-- Remove or deprecate `destinationTypeExists()` (line 936)
-- Remove or deprecate `addFieldToDestinationType()` (line 947)
-- If these methods are called from elsewhere in connection-studio, trace those callers and remove the calls or replace with hardcoded constants.
-
-**4. `connection-studio/backend/src/tazama-data-model/tazama-data-model.service.ts`**  
-- Review for any calls to the destination-type methods above and remove them.
-- The `tazama_data_model_json` table and its endpoints (`GET/PUT /tazama-data-model/json`) are **not affected** — they are independent and should be retained.
-
-**5. Any admin-service router/controller stubs for these endpoints**  
-- Check `admin-service/src/router.ts` for routes under `/v1/admin/tcs/data-model/destination-types` and `/v1/admin/tcs/data-model/collections`. Remove those route registrations and their handler references.
-- Remove corresponding handler functions from `admin-service/src/app.controller.ts`.
-
-**No frms-coe-lib changes required** — the library has no knowledge of these tables.
-
-**No rule-studio changes required** — rule-studio has no references to these tables.
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
 ## Impact Summary Matrix
 
 | Table | Move To | Endpoints Impacted | Files Changed | Cross-DB Join Refactor Needed |
@@ -459,11 +364,6 @@ These endpoints are used only for initial UI scaffolding in Connection Studio. T
 | `trs_rules` | Dev Tools DB | 15 endpoints | 6 files + new DB infra | No |
 | `simulation_logs` | Dev Tools DB | 4 endpoints | 4 files + new DB infra | No |
 | `job_history` | Enrichment DB | 2 endpoints | 10 files | Yes — JOIN split required |
-| `trs_masking` | Drop | 0 endpoints | Migration script only | No |
-| `trs_simulation` | Drop | 0 endpoints | Migration script + 1 test comment | No |
-| `tcs_destination` | Drop | 3 endpoints (UI scaffold only) | 3 files + migration script | No |
-| `tcs_destination_type` | Drop | 3 endpoints (UI scaffold only) | 3 files + migration script | No |
-| `tcs_destination_type_fields` | Drop | 3 endpoints (UI scaffold only) | 3 files + migration script | No |
 
 [↑ Table of Contents](#table-of-contents)
 
@@ -486,23 +386,18 @@ These endpoints are used only for initial UI scaffolding in Connection Studio. T
 | `src/services/rule-flow.logic.service.ts` | Review and update any hardcoded `'configuration'` DB name references |
 | `src/services/simulation-logs.logic.service.ts` | Review and update any hardcoded `'configuration'` DB name references |
 | `src/services/job.logic.service.ts` | Refactor job history handler for two-step cross-DB fetch and in-app merge |
-| `src/router.ts` | Remove route registrations for `/v1/admin/tcs/data-model/destination-types` and `/v1/admin/tcs/data-model/collections` endpoints |
-| `src/app.controller.ts` | Remove handler functions for destination-type and collections endpoints |
 
 ### rule-studio
 
 | File | Change Required |
 |------|----------------|
 | `database/init/01-create-tables.sql` | Remove `CREATE TABLE trs_nodes`, `trs_rule_flow`, `trs_rules` DDL (both duplicate blocks) |
-| `backend/test/services/fetch-from-dlh.service.spec.ts` | Update test description comment referencing `trs_simulation` (cosmetic — line 114) |
 
 ### connection-studio
 
 | File | Change Required |
 |------|----------------|
-| `backend/tcs-init.sql` | Remove `CREATE TABLE job_history` DDL (lines 149–158); remove `CREATE TABLE destination`, `destination_type`, `destination_type_fields` DDL and all seed INSERTs (lines 3–69) |
-| `backend/src/services/admin-service-client.service.ts` | Remove `createDestinationType()`, `destinationTypeExists()`, `addFieldToDestinationType()` methods (lines 919–964) |
-| `backend/src/tazama-data-model/tazama-data-model.service.ts` | Remove any calls to destination-type admin-service methods |
+| `backend/tcs-init.sql` | Remove `CREATE TABLE job_history` DDL (lines 149–158) |
 
 ### frms-coe-lib
 
@@ -524,7 +419,6 @@ These endpoints are used only for initial UI scaffolding in Connection Studio. T
 |-------|----------------|
 | Dev Tools DB init SQL | `CREATE TABLE trs_nodes`, `trs_rule_flow`, `trs_rules`, `simulation_logs` with all indexes and FKs |
 | Enrichment DB migration | `CREATE TABLE job_history` |
-| Configuration DB migration | `DROP TABLE IF EXISTS trs_masking; DROP TABLE IF EXISTS trs_simulation; DROP TABLE IF EXISTS destination_type_fields; DROP TABLE IF EXISTS destination_type; DROP TABLE IF EXISTS destination;` (in order — child tables first) |
 | Deployment env configs | Add `DEV_TOOLS_DB_*` env vars to admin-service; confirm `ENRICHMENT_DB_*` vars |
 
 [↑ Table of Contents](#table-of-contents)

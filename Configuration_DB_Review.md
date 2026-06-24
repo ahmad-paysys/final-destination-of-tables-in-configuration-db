@@ -8,12 +8,11 @@
 
 ## Executive Summary
 
-The `configuration` database currently hosts tables that serve four distinct operational domains:
+The `configuration` database currently hosts tables that serve three distinct operational domains:
 
 1. **Core configuration objects** — rule engine artifacts consumed at runtime by the Tazama processing stack
 2. **Developer tooling** — rule authoring, flow design, and simulation state used only by Rule Studio
 3. **Enrichment metadata** — job execution history that belongs with enrichment infrastructure
-4. **Connection mapping metadata** — destination hierarchy tables that serve the Connection Studio UI but have no runtime consumer in the processing pipeline
 
 The tables in this database were grown organically and the operational/business boundaries have blurred. This report documents the purpose, usage, and current state of every table to support the boundary-clarification exercise.
 
@@ -33,12 +32,7 @@ graph LR
         t10[trs_rules]
         t11[simulation_logs]
         t12[job_history]
-        t13[tcs_destination_type_fields]
-        t14[tcs_destination_type]
-        t15[tcs_destination]
-        t16[tazama_data_model_json]
-        t17[trs_masking]
-        t18[trs_simulation]
+        t13[tazama_data_model_json]
     end
 
     subgraph dest["Recommended Destinations"]
@@ -46,25 +40,21 @@ graph LR
         cfg[("Configuration DB\n— keep as-is")]
         dev[("Dev Tools DB\n— new database")]
         enr[("Enrichment DB\n— existing")]
-        drp["Drop\n— remove entirely"]
     end
 
-    t1 & t2 & t3 & t4 & t5 & t6 & t7 & t16 --> cfg
+    t1 & t2 & t3 & t4 & t5 & t6 & t7 & t13 --> cfg
     t8 & t9 & t10 & t11 --> dev
     t12 --> enr
-    t13 & t14 & t15 & t17 & t18 --> drp
 
     classDef keep    fill:#d4edda,stroke:#3a7d52,color:#1a3d28,rx:6
     classDef devt    fill:#dbeafe,stroke:#3b6fd4,color:#1e3a6e,rx:6
     classDef enrichm fill:#fff3cd,stroke:#b08000,color:#5a3e00,rx:6
-    classDef drop    fill:#f8d7da,stroke:#b02030,color:#5c0a14,rx:6
     classDef src     fill:#f3f5f8,stroke:#8a95a3,color:#2d3748,rx:4
 
     class cfg keep
     class dev devt
     class enr enrichm
-    class drp drop
-    class t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13,t14,t15,t16,t17,t18 src
+    class t1,t2,t3,t4,t5,t6,t7,t8,t9,t10,t11,t12,t13 src
 ```
 
 ---
@@ -85,12 +75,7 @@ graph LR
    - [10. trs\_rules](#10-trs_rules)
    - [11. simulation\_logs](#11-simulation_logs)
    - [12. job\_history](#12-job_history)
-   - [13. tcs\_destination\_type\_fields](#13-tcs_destination_type_fields)
-   - [14. tcs\_destination\_type](#14-tcs_destination_type)
-   - [15. tcs\_destination](#15-tcs_destination)
-   - [16. tazama\_data\_model\_json](#16-tazama_data_model_json)
-   - [17. trs\_masking](#17-trs_masking)
-   - [18. trs\_simulation](#18-trs_simulation)
+   - [13. tazama\_data\_model\_json](#13-tazama_data_model_json)
 3. [Summary Table](#summary-table)
 
 ---
@@ -577,86 +562,9 @@ Records the execution history of pull and push jobs — counts, processed counts
 
 ---
 
-### 13. `tcs_destination_type_fields`
+### 13. `tazama_data_model_json`
 
-**Category:** ❌ Not Needed — Drop from DB
-
-**Purpose:**  
-Stores field definitions for each destination type collection. Defines the schema of data fields (name, type, parent, serial order) that belong to each `destination_type`. Seeded with 25 hardcoded field definitions at initialisation. This is static UI scaffold data — it describes a fixed field hierarchy for the Connection Studio mapping UI and has no runtime consumer in the Tazama processing pipeline.
-
-**Schema:** `field_id` (SERIAL PK), `name`, `field_type`, `parent_id` (self-referencing FK for nested fields), `serial_no`, `collection_id` (FK → destination_type), `tenant_id`
-
-**Who writes it:**  
-- Seeded from `tcs-init.sql` at database initialisation only
-- connection-studio backend — `POST /tazama-data-model/destination-types/:destinationTypeId/fields` (rarely used post-seed)
-
-**Who reads it:**  
-- connection-studio backend — to populate the field selector UI
-
-**Relevant files:**
-- `connection-studio/backend/tcs-init.sql` (lines 22–69)
-- `connection-studio/backend/src/services/admin-service-client.service.ts` (lines 947–964)
-
-**Assessment:** This is static seed data for a UI component that has no bearing on the Tazama runtime. The data it holds is essentially a hardcoded schema descriptor. It does not belong in the configuration DB and should be dropped (with the field definitions moved to application-level constants or config files if the Connection Studio UI still needs them).
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
-### 14. `tcs_destination_type`
-
-**Category:** ❌ Not Needed — Drop from DB
-
-**Purpose:**  
-Maps collection types to two hardcoded destination names (`transactionDetails` → `tazama_data_model`, `redis` → `tazama_redis_cache`). Seeded with exactly 2 rows at initialisation. No runtime process in the Tazama pipeline queries this table — it exists only to support the Connection Studio field mapping UI scaffolding.
-
-**Schema:** `destination_type_id` (SERIAL PK), `collection_type`, `name`, `destination_id` (FK → destination), `tenant_id`
-
-**Who writes it:**  
-- Seeded from `tcs-init.sql` only
-
-**Who reads it:**  
-- connection-studio backend UI scaffolding — existence checks via `AdminServiceClient.destinationTypeExists()` (line 936)
-
-**Relevant files:**
-- `connection-studio/backend/tcs-init.sql` (lines 10–20, seed data lines 40–42)
-- `connection-studio/backend/src/services/admin-service-client.service.ts` (lines 919–945)
-
-**Assessment:** Two hardcoded rows of UI scaffold data. Should be dropped from the database; any UI logic that references these values should be refactored to use constants.
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
-### 15. `tcs_destination`
-
-**Category:** ❌ Not Needed — Drop from DB
-
-**Purpose:**  
-Root lookup table in the destination hierarchy, defining the two destination systems: `tazama_data_model` and `tazama_redis_cache`. Contains exactly 2 rows, written only at database initialisation. No runtime service in the Tazama processing stack reads this table.
-
-**Schema:** `destination_id` (SERIAL PK), `destination_name`, `created_at`, `updated_at`
-
-**Seed data:** Row 1 = `tazama_data_model`, Row 2 = `tazama_redis_cache`
-
-**Who writes it:**  
-- Only via database initialisation/seed (tcs-init.sql lines 36–38)
-
-**Who reads it:**  
-- connection-studio backend — via JOIN through destination_type lookups (UI scaffolding only)
-
-**Relevant files:**
-- `connection-studio/backend/tcs-init.sql` (lines 3–8, seed lines 36–38)
-
-**Assessment:** Two static rows of seed data that represent hardcoded system constants. These values (`tazama_data_model`, `tazama_redis_cache`) are better represented as application-level constants. Should be dropped along with its child tables `tcs_destination_type` and `tcs_destination_type_fields`.
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
-### 16. `tazama_data_model_json`
-
-**Category:** 🔍 Investigate → Recommended: Configuration DB
+**Category:** ✅ Needed in Configuration DB
 
 **Purpose:**  
 Stores the full Tazama data model as a JSONB document, keyed by tenant. This JSON document defines the canonical data model used by Connection Studio to drive the field mapping UI (which fields exist, their types, and how they relate to transaction message structures). It is authored once and queried by the Connection Studio UI.
@@ -686,37 +594,7 @@ Stores the full Tazama data model as a JSONB document, keyed by tenant. This JSO
 - `connection-studio/backend/src/tazama-data-model/tazama-data-model.controller.ts` (lines 18–86)
 - `connection-studio/backend/src/tazama-data-model/tazama-data-model.repository.ts` (lines 1–31)
 
-**Assessment:** Configuration metadata for the Connection Studio field mapping UI. Should stay in Configuration DB. Note: the previously investigated `tcs_destination_type_fields`, `tcs_destination_type`, and `tcs_destination` tables are being dropped — `tazama_data_model_json` is independent of that hierarchy and is not affected.
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
-### 17. `trs_masking`
-
-**Category:** ❌ Not Needed — Drop from DB
-
-**Purpose:**  
-Part of the old simulation structure (pre-simulation-studio). Was used to store masking configurations for simulation data. The current codebase has zero references to this table across admin-service, rule-studio, connection-studio, and frms-coe-lib source files. No active code reads or writes it.
-
-**Relevant files:** None found.
-
-**Assessment:** Dead table from a superseded simulation architecture. Safe to drop.
-
-[↑ Table of Contents](#table-of-contents)
-
----
-
-### 18. `trs_simulation`
-
-**Category:** ❌ Not Needed — Drop from DB
-
-**Purpose:**  
-Part of the old simulation structure. The name `trs_simulation` appears only once in a test spec comment in rule-studio, not in any active production code. The current simulation system uses `trs_simulation_suites`, `trs_suite_generations`, `trs_simulation_runs`, and `trs_simulation_run_results` — all of which live in the `simulation` database, not `configuration`.
-
-**Relevant files:** `rule-studio/backend/test/services/fetch-from-dlh.service.spec.ts` (line 114 — test comment only, not active code)
-
-**Assessment:** Dead table from a superseded simulation architecture. Safe to drop.
+**Assessment:** Configuration metadata for the Connection Studio field mapping UI. Should stay in Configuration DB.
 
 [↑ Table of Contents](#table-of-contents)
 
@@ -738,11 +616,6 @@ Part of the old simulation structure. The name `trs_simulation` appears only onc
 | `trs_rules` | configuration | 🔄 Dev Tools DB | Rule authoring lifecycle only |
 | `simulation_logs` | configuration | 🔄 Dev Tools DB | Developer simulation feedback only |
 | `job_history` | configuration | 🔄 Enrichment DB | Written by enrichment runtime |
-| `tcs_destination_type_fields` | configuration | ❌ Drop | Static UI scaffold seed data, no runtime consumer |
-| `tcs_destination_type` | configuration | ❌ Drop | Two hardcoded rows of UI scaffold, no runtime consumer |
-| `tcs_destination` | configuration | ❌ Drop | Two hardcoded rows of UI scaffold, values better as constants |
 | `tazama_data_model_json` | configuration | ✅ Configuration DB | Data model definition for Connection Studio UI |
-| `trs_masking` | configuration | ❌ Drop | Zero references, old simulation structure |
-| `trs_simulation` | configuration | ❌ Drop | Zero references, old simulation structure |
 
 [↑ Table of Contents](#table-of-contents)
